@@ -2,7 +2,7 @@
 /**
  * Plugin Name:  Hungry Nuggets WordPress Toolkit
  * Plugin URI:   https://github.com/thomasgermain93/hn-wordpress-toolkit
- * Description:  Boîte à outils WordPress de Hungry Nuggets, en modules activables depuis Réglages > HN Toolkit : conversion WebP/AVIF, désactivation des commentaires / articles / pages d'auteurs / pages de médias, ordre manuel par glisser-déposer, import/export de la configuration. Mise à jour automatique via GitHub.
+ * Description:  Boîte à outils WordPress de Hungry Nuggets, en modules activables depuis Réglages > HN Toolkit : conversion WebP/AVIF, désactivation des commentaires / articles / pages d'auteurs / pages de médias, ordre manuel par glisser-déposer, schéma entreprise locale (JSON-LD LocalBusiness), import/export de la configuration. Mise à jour automatique via GitHub.
  * Version:      1.4.0
  * Requires PHP: 7.3
  * Author:       Hungry Nuggets
@@ -31,9 +31,12 @@
  *  - media_pages      hn_disable_media_pages     default false
  *  - ordre_manuel     hn_module_ordre_manuel     default false
  *  - config           hn_module_config           default true
+ *  - schema_local     hn_module_schema_local     default false
  *
  * Other options: hn_img_format, hn_img_quality, hn_img_maxsize (image
- * optimizer), hn_ordre_manuel (ordre manuel). All of them are included in the
+ * optimizer), hn_ordre_manuel (ordre manuel), hn_schema_local (schéma
+ * entreprise locale, functions in includes/schema-local.php, WP-CLI
+ * `wp hn-toolkit schema` in includes/cli-schema.php). All of them are included in the
  * config export.
  * -----------------------------------------------------------------------------
  */
@@ -46,6 +49,11 @@ define('HN_TOOLKIT_FILE',    __FILE__);
 require_once __DIR__ . '/includes/class-updater.php';
 require_once __DIR__ . '/includes/modules.php';
 require_once __DIR__ . '/includes/admin-dashboard.php';
+require_once __DIR__ . '/includes/schema-local.php';
+
+if (defined('WP_CLI') && WP_CLI) {
+    require_once __DIR__ . '/includes/cli-schema.php';
+}
 
 // ─── Auto-update via GitHub ────────────────────────────────────────────────
 // Runs outside is_admin() so wp plugin update works in WP-CLI too.

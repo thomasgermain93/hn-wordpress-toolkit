@@ -82,6 +82,15 @@ function hn_toolkit_modules(): array {
             'file'        => 'ordre-manuel.php',
             'settings'    => hn_toolkit_page_url('ordre'),
         ],
+        'schema_local' => [
+            'name'        => 'Schéma entreprise locale',
+            'description' => 'Publie le balisage LocalBusiness (JSON-LD) du site sans dépendre de Rank Math : intégré au graphe de Slim SEO, ou seul sans plugin SEO.',
+            'icon'        => 'dashicons-store',
+            'option'      => 'hn_module_schema_local',
+            'default'     => false,
+            'file'        => 'schema-local.php',
+            'settings'    => hn_toolkit_page_url('schema'),
+        ],
         'config' => [
             'name'        => 'Import / export de la configuration',
             'description' => 'Exporte les réglages du Toolkit dans un fichier JSON et les importe sur un autre site.',
@@ -166,6 +175,7 @@ function hn_config_options(): array {
         'hn_img_quality'  => [90,     function ($v) { return max(1, min(100, (int) $v)); }],
         'hn_img_maxsize'  => [2000,   function ($v) { return max(100, (int) $v); }],
         'hn_ordre_manuel' => [[],     'hn_ordre_manuel_sanitize'],
+        'hn_schema_local' => [[],     'hn_schema_local_sanitize'],
     ];
     foreach (hn_toolkit_modules() as $module) {
         $options[$module['option']] = [$module['default'], $bool];

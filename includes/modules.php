@@ -175,7 +175,6 @@ function hn_config_options(): array {
         'hn_img_quality'  => [90,     function ($v) { return max(1, min(100, (int) $v)); }],
         'hn_img_maxsize'  => [2000,   function ($v) { return max(100, (int) $v); }],
         'hn_ordre_manuel' => [[],     'hn_ordre_manuel_sanitize'],
-        'hn_schema_local' => [[],     'hn_schema_local_sanitize'],
     ];
     foreach (hn_toolkit_modules() as $module) {
         $options[$module['option']] = [$module['default'], $bool];

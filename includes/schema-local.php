@@ -4,7 +4,7 @@
  * et import depuis Rank Math.
  *
  * Ce fichier ne définit que des fonctions (aucun hook) : il est chargé en
- * permanence parce que l'export de configuration et les commandes WP-CLI en
+ * permanence parce que les commandes WP-CLI en
  * ont besoin même quand le module est inactif. Les hooks (sortie front, page
  * d'options) sont dans includes/modules/schema-local.php.
  *
@@ -351,6 +351,13 @@ function hn_schema_local_prune(array $data): array {
 }
 
 /**
+ * Nom du site en texte brut (blogname est stocké encodé : &#039;, &amp;).
+ */
+function hn_schema_local_site_name(): string {
+    return html_entity_decode(wp_strip_all_tags(get_bloginfo('name')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+}
+
+/**
  * Objet ImageObject du logo, ou [] sans logo.
  *
  * @param  array<string, mixed> $s Réglages.
@@ -369,7 +376,7 @@ function hn_schema_local_logo(array $s): array {
         '@id'        => hn_schema_local_id('logo'),
         'url'        => $src[0],
         'contentUrl' => $src[0],
-        'caption'    => $s['name'] !== '' ? $s['name'] : get_bloginfo('name'),
+        'caption'    => $s['name'] !== '' ? $s['name'] : hn_schema_local_site_name(),
         'width'      => ! empty($src[1]) ? (int) $src[1] : '',
         'height'     => ! empty($src[2]) ? (int) $src[2] : '',
     ];
@@ -413,7 +420,7 @@ function hn_schema_local_node(?array $s = null): array {
     $node = [
         '@type'                     => $s['type'],
         '@id'                       => hn_schema_local_id(),
-        'name'                      => $s['name'] !== '' ? $s['name'] : wp_strip_all_tags(get_bloginfo('name')),
+        'name'                      => $s['name'] !== '' ? $s['name'] : hn_schema_local_site_name(),
         'legalName'                 => $s['legal_name'],
         'vatID'                     => $s['vat_id'],
         'url'                       => $s['url'] !== '' ? $s['url'] : home_url('/'),

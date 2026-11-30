@@ -34,10 +34,10 @@
  *  - schema_local     hn_module_schema_local     default false
  *
  * Other options: hn_img_format, hn_img_quality, hn_img_maxsize (image
- * optimizer), hn_ordre_manuel (ordre manuel), hn_schema_local (schéma
- * entreprise locale, functions in includes/schema-local.php, WP-CLI
- * `wp hn-toolkit schema` in includes/cli-schema.php). All of them are included in the
- * config export.
+ * optimizer), hn_ordre_manuel (ordre manuel). hn_schema_local (schéma
+ * entreprise locale, propre à chaque site donc hors export de configuration, functions in includes/schema-local.php, WP-CLI
+ * `wp hn-toolkit schema` in includes/cli-schema.php). All of them except hn_schema_local are
+ * included in the config export.
  * -----------------------------------------------------------------------------
  */
 

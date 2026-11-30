@@ -77,7 +77,7 @@ WP-CLI (loaded even when the module is off, to script the fleet):
 ```bash
 wp hn-toolkit schema import-rankmath [--dry-run]
 wp hn-toolkit schema get [<field>] [--format=json|yaml]
-wp hn-toolkit schema set telephone "+32 493 52 06 96"
+wp hn-toolkit schema set telephone "+32 81 12 34 56"
 wp hn-toolkit schema set area_served '["Namur","Dinant"]'
 wp hn-toolkit schema set hours '[{"days":["Monday","Friday"],"opens":"08:30","closes":"18:00"}]'
 wp hn-toolkit schema set --data='{"type":"Electrician","price_range":"€€"}'   # --json is reserved by WP-CLI
@@ -87,7 +87,7 @@ wp hn-toolkit schema preview
 
 ### Import / export
 
-Exports every option above (module states included) to a JSON file and imports it on another site, through the same sanitize callbacks.
+Exports every option above (module states included) to a JSON file and imports it on another site, through the same sanitize callbacks. The LocalBusiness data (`hn_schema_local`) is site-specific and deliberately left out (only the module on/off state is exported).
 
 ---
 

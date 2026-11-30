@@ -16,7 +16,7 @@ defined('ABSPATH') || exit;
  * ## EXAMPLES
  *
  *     wp hn-toolkit schema import-rankmath --dry-run
- *     wp hn-toolkit schema set telephone "+32 493 52 06 96"
+ *     wp hn-toolkit schema set telephone "+32 81 12 34 56"
  *     wp hn-toolkit schema set area_served '["Namur","Dinant"]'
  *     wp hn-toolkit schema set --data='{"type":"Electrician","price_range":"€€"}'
  *     wp hn-toolkit schema enable

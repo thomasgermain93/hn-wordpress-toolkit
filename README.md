@@ -18,6 +18,7 @@ The **Settings > HN Toolkit** page opens on a dashboard: one card per module (ic
 | Désactiver les pages d'auteurs | `hn_disable_author_pages` | off | — |
 | Désactiver les pages de médias | `hn_disable_media_pages` | off | — |
 | Ordre manuel | `hn_module_ordre_manuel` | off | HN Toolkit > Ordre manuel |
+| Schéma entreprise locale | `hn_module_schema_local` | off | HN Toolkit > Schéma entreprise locale |
 | Import / export de la configuration | `hn_module_config` | on | HN Toolkit > Import / export |
 
 Modules that existed before 1.4.0 keep their original option and default, so updating from 1.3.x changes nothing on a site.
@@ -55,9 +56,38 @@ add_filter('hn_toolkit_ordre_tri', function (array $orderby, string $post_type) 
 
 After saving, the plugin runs `clean_post_cache()` on each post and `do_action('litespeed_purge_all')`.
 
+### Schéma entreprise locale
+
+Publishes the site's LocalBusiness JSON-LD without depending on Rank Math. Settings in *HN Toolkit > Schéma entreprise locale* (Settings API, option `hn_schema_local`): schema type (LocalBusiness subtypes, filter `hn_toolkit_schema_types`; any valid CamelCase type is accepted, e.g. imported from Rank Math), trade name, legalName, vatID, address, phone, e-mail, URL, logo (media library), optional geo, areaServed and sameAs (one per line), optional opening hours (several ranges), optional priceRange. Empty fields are never output.
+
+The node `@id` is `home_url('/') . '#organization'`, the same as Rank Math and Slim SEO, so their references (`publisher`, `about`) keep working.
+
+| Active SEO plugin | Output |
+|---|---|
+| Slim SEO | Replaces the Organization node of Slim SEO's graph (filter `slim_seo_schema_graph`); if our logo is set, Slim's `#logo` node is dropped. If Slim's *Schema* feature is off, a standalone script is printed in `wp_footer` (priority 99). |
+| Rank Math | Nothing (notice on the settings tab). |
+| None | Standalone `<script type="application/ld+json" id="hn-toolkit-schema">` in `wp_head`. |
+
+Filters: `hn_toolkit_schema_node` (node before empty values are removed), `hn_toolkit_schema_output` (bool, e.g. to mute it next to another SEO plugin).
+
+*Importer depuis Rank Math* (button, and WP-CLI) fills the fields from `rank-math-options-titles` (works even with Rank Math deactivated): type, name, address, first phone, e-mail, URL, logo, geo, legalName / vatID (`additional_info`), social profiles, opening hours (grouped by time range, unreadable ranges skipped and counted), price range. Fields Rank Math does not set are kept. areaServed is not a Rank Math option.
+
+WP-CLI (loaded even when the module is off, to script the fleet):
+
+```bash
+wp hn-toolkit schema import-rankmath [--dry-run]
+wp hn-toolkit schema get [<field>] [--format=json|yaml]
+wp hn-toolkit schema set telephone "+32 81 12 34 56"
+wp hn-toolkit schema set area_served '["Namur","Dinant"]'
+wp hn-toolkit schema set hours '[{"days":["Monday","Friday"],"opens":"08:30","closes":"18:00"}]'
+wp hn-toolkit schema set --data='{"type":"Electrician","price_range":"€€"}'   # --json is reserved by WP-CLI
+wp hn-toolkit schema enable | disable
+wp hn-toolkit schema preview
+```
+
 ### Import / export
 
-Exports every option above (module states included) to a JSON file and imports it on another site, through the same sanitize callbacks.
+Exports every option above (module states included) to a JSON file and imports it on another site, through the same sanitize callbacks. The LocalBusiness data (`hn_schema_local`) is site-specific and deliberately left out (only the module on/off state is exported).
 
 ---
 
@@ -140,6 +170,8 @@ GitHub Actions will automatically build and attach the ZIP to the release.
 | `includes/modules.php` | Module registry `hn_toolkit_modules()`, `hn_module_active()`, config option list |
 | `includes/admin-dashboard.php` | Settings > HN Toolkit page (dashboard + module tabs, filter `hn_toolkit_tabs`) |
 | `includes/class-updater.php` | GitHub Releases updater |
+| `includes/schema-local.php` | LocalBusiness data: sanitize, JSON-LD node, Rank Math import (functions only, always loaded) |
+| `includes/cli-schema.php` | `wp hn-toolkit schema` commands (loaded under WP-CLI) |
 | `includes/modules/*.php` | One file per module |
 
 ### Image options

@@ -318,18 +318,7 @@ function hn_pg_preparer(): array {
  */
 function hn_pg_tout_preparer(): array {
     if (hn_pg_actif('polices')) {
-        $familles = [];
-        foreach (hn_pg_familles_breakdance() as $nom) {
-            $url = hn_pg_url_google_brute([$nom]);
-            foreach (hn_pg_familles_url($url) as $param => $display) {
-                if (! is_file(hn_pg_base('polices')['dir'] . '/familles/' . hn_pg_nom_fragment($param, $display))) {
-                    $familles[$param] = $display;
-                }
-            }
-        }
-        if ($familles) {
-            hn_pg_mettre_en_attente('familles', $familles, false);
-        }
+        hn_pg_mettre_familles_en_attente(hn_pg_familles_breakdance());
     }
     if (hn_pg_actif('gsap')) {
         $manquants = [];
@@ -343,7 +332,36 @@ function hn_pg_tout_preparer(): array {
             hn_pg_mettre_en_attente('gsap', $manquants, false);
         }
     }
+    $attente = get_option('hn_polices_gsap_attente', []);
+    if (hn_pg_actif('polices') && empty($attente['familles']) && ! hn_pg_familles_breakdance()) {
+        // Caches Breakdance vides (activation, cache vidé) : une visite de l'accueil, hors
+        // cache de page, les reconstruit et les filtres du module mettent en attente ce qui manque.
+        wp_remote_get(add_query_arg('hn_pg', time(), home_url('/')), ['timeout' => 20, 'sslverify' => apply_filters('https_local_ssl_verify', false)]);
+        hn_pg_mettre_familles_en_attente(hn_pg_familles_breakdance());
+    }
     return hn_pg_preparer();
+}
+
+/**
+ * Met en attente les familles Google pas encore copiées (sans planifier).
+ *
+ * @param string[] $noms Noms de familles (« Geist Mono »).
+ */
+function hn_pg_mettre_familles_en_attente(array $noms): void {
+    if (! hn_pg_actif('polices') || ! $noms) {
+        return;
+    }
+    $familles = [];
+    foreach ($noms as $nom) {
+        foreach (hn_pg_familles_url(hn_pg_url_google_brute([$nom])) as $param => $display) {
+            if (! is_file(hn_pg_base('polices')['dir'] . '/familles/' . hn_pg_nom_fragment($param, $display))) {
+                $familles[$param] = $display;
+            }
+        }
+    }
+    if ($familles) {
+        hn_pg_mettre_en_attente('familles', $familles, false);
+    }
 }
 
 /**
@@ -389,6 +407,8 @@ function hn_pg_purger_caches(): void {
  * Breakdance le reconstruit page par page à la visite suivante.
  */
 function hn_pg_vider_cache_breakdance(): void {
+    // Ces caches sont la liste des polices utilisées : la relever avant de les vider.
+    hn_pg_mettre_familles_en_attente(hn_pg_familles_breakdance());
     if (function_exists('Breakdance\Render\clearAllCssCachesAndDeleteCachedFiles')) {
         \Breakdance\Render\clearAllCssCachesAndDeleteCachedFiles();
     }
@@ -422,9 +442,11 @@ function hn_pg_familles_url(string $url): array {
     }
     $out = [];
     foreach ($familles as $f) {
-        if (preg_match('~^family=[A-Za-z0-9+%:;,.@_-]+$~', $f)) {
-            $out[$f] = $display;
+        if (! preg_match('~^family=[A-Za-z0-9+%:;,.@_-]+$~', $f)) {
+            // Famille illisible : ne rien toucher plutôt que servir une feuille sans elle.
+            return [];
         }
+        $out[$f] = $display;
     }
     return $out;
 }
@@ -547,7 +569,9 @@ function hn_pg_preparer_famille(string $param, string $display) {
     if (is_wp_error($css)) {
         return $css;
     }
-    if (! preg_match_all('~(?:/\*\s*([a-z0-9-]+)\s*\*/\s*)?(@font-face\s*\{[^}]*\})~i', $css, $blocs, PREG_SET_ORDER)) {
+    // Chaque bloc est précédé du nom de son jeu (« latin », « cyrillic »…), sauf les tranches
+    // numérotées des polices japonaises, chinoises et coréennes (fichier « .12.woff2 »).
+    if (! preg_match_all('~(?:/\*\s*([^*]{1,40}?)\s*\*/\s*)?(@font-face\s*\{[^}]*\})~i', $css, $blocs, PREG_SET_ORDER)) {
         return new WP_Error('hn_pg_css', $nom_famille . ' : aucune déclaration @font-face dans la réponse de Google.');
     }
 
@@ -555,10 +579,12 @@ function hn_pg_preparer_famille(string $param, string $display) {
     $latin   = hn_pg_actif('latin');
     $sortie  = [];
     $infos   = [];
+    // Latin seul : un bloc sans nom de jeu n'est gardé que si la police n'a pas de jeu latin nommé.
+    $a_latin = (bool) array_filter($blocs, function ($b) { return strtolower(trim((string) $b[1])) === 'latin'; });
     foreach ($blocs as $b) {
-        $jeu  = strtolower((string) $b[1]);
+        $jeu  = strtolower(trim((string) $b[1]));
         $bloc = $b[2];
-        if ($latin && $jeu !== '' && ! in_array($jeu, ['latin', 'latin-ext'], true)) {
+        if ($latin && ! in_array($jeu, ['latin', 'latin-ext'], true) && ($jeu !== '' || $a_latin)) {
             continue;
         }
         if (! preg_match_all('~url\((["\']?)(https://fonts\.gstatic\.com/[^)"\'\s]+)\1\)~', $bloc, $urls, PREG_SET_ORDER)) {
@@ -577,7 +603,7 @@ function hn_pg_preparer_famille(string $param, string $display) {
                 'graisse'=> preg_match('~font-weight:\s*([0-9 ]+)~i', $bloc, $m) ? trim($m[1]) : '400',
             ];
         }
-        $sortie[] = ($jeu !== '' ? '/* ' . $jeu . " */\n" : '') . $bloc;
+        $sortie[] = ($jeu !== '' ? '/* ' . str_replace('*/', '', $jeu) . " */\n" : '') . $bloc;
     }
     if (! $sortie) {
         return new WP_Error('hn_pg_css', $nom_famille . ' : aucun fichier woff2 latin dans la réponse de Google.');

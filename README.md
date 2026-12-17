@@ -21,6 +21,7 @@ The **Settings > HN Toolkit** page opens on a dashboard: one card per module (ic
 | Schéma entreprise locale | `hn_module_schema_local` | off | HN Toolkit > Schéma entreprise locale |
 | Sécurité | `hn_module_securite` | off | HN Toolkit > Sécurité |
 | Garde-fous SEO Breakdance | `hn_module_seo_breakdance` | off | HN Toolkit > SEO Breakdance |
+| Admin et marque blanche | `hn_module_admin` | off | HN Toolkit > Admin |
 | Mises à jour LW SEO | `hn_module_lw_seo_updater` | on | — |
 | Import / export de la configuration | `hn_module_config` | on | HN Toolkit > Import / export |
 
@@ -103,6 +104,33 @@ Brings into the Toolkit the SEO fixes added by hand on Breakdance sites of the f
 - **SearchAction**: Rank Math `rank_math/json_ld/disable_search`; Slim SEO `slim_seo_schema_searchaction_enable`; LW SEO `lw_seo_schema_node` for versions that have it, and for 1.9.x (no schema filter) LW's `wp_head` priority-99 output is buffered between priorities 98 and 100: each JSON-LD script containing a SearchAction is decoded, `potentialAction` is removed from the WebSite node only, and the script is re-encoded with LW's own flags. Unreadable JSON or an unexpected buffer level leaves the output untouched. Tested with LW SEO 1.9.9 and Rank Math 1.0.285; the Slim SEO hook was checked in its source (4.11.8), not run.
 
 **Duplicates**: same rule as *Sécurité*: if one of the old mu-plugins listed above is present (file in `WPMU_PLUGIN_DIR`; for `gd-seo.php`, `e2-seo-guards.php`, `nook-seo.php` only when it contains the matching code), that part stays inactive and the settings tab says so. Remove the old code (or only the relevant lines of a file that does more) as the subscription user; the module takes over on the next request.
+
+### Admin et marque blanche
+
+Brings into the Toolkit the admin tweaks done by hand (mu-plugins, FluentSnippets) or with the White Label plugin on the fleet. Off by default. Each part is a separate checkbox in *HN Toolkit > Admin* (option `hn_admin`, not in the config export: hidden menu slugs depend on each site's plugins, and the agency list must not travel unnoticed, same reason as `hn_securite`).
+
+**Clients vs agency**: one rule, no per-role matrix. Agency accounts = e-mail on the agency domain (default `hungrynuggets.com`) or a listed login; they always see everything. Every other account, whatever its role, is a client. Hiding is cosmetic: an admin URL typed by hand still works according to the account's WordPress capabilities. Nothing is blocked or redirected, and no submenu is removed (a role left with a single submenu gets a 403, lessons from Kaleo).
+
+| Sub-option | Key | Default once the module is on | Applies to | Replaces |
+|---|---|---|---|---|
+| Menu order: Media right after Appearance, Rank Math, SCF and LW Plugins at the bottom | `ordre` | on | everyone | `archipel-admin-menu-order.php` (archipel.be); menu part of `jmd-admin-menu.php` (lesconstructionsjmd, dev) only partly (its custom head order is not reproduced) |
+| Hide checked side menus and admin bar entries | `masquer` (+ `menus`, `barre`, `barre_autres`, `toolkit`) | off | clients | White Label « Menus » (top-level menus only), FluentSnippets « Masquer les menus RankMath » (funerailles.eu, which hides for everyone) |
+| « Articles » renamed « Actualités » | `actualites` | off | everyone | label part of `rename-posts-to-actualites.php` (archipel.be; the file also decodes SCF labels, keep that part) |
+| Featured image column | `colonne_image` | on | everyone | FluentSnippets « Add Featured Image Column » (lesaubergesdejeunesse.be, wetrademotors.com), `membres-admin.php` (archipel.be, `membre` only) |
+| Sortable « Modifié le » column | `colonne_modifie` | on | everyone | `lemef-admin-modified-column.php` (lemef.be) |
+| Hide editor boxes (`boites`: `extrait`, `etiquettes`, `categories`, `discussion`, `champs`) | `metaboxes` | off | clients | UI part of FluentSnippets « Hide metabox » (lesaubergesdejeunesse.be) |
+| Login page: logo (default: bundled HN logo), link, name, button colour | `connexion` (+ `logo`, `lien`, `nom`, `couleur`) | on | login page | White Label « Login » (logo, business name and URL, button colour) |
+| Admin footer credit, HN logo instead of the WordPress logo in the admin bar | `pied` (+ `pied_texte`, `pied_lien`) | on | everyone | White Label « Visual tweaks » (`admin_footer_credit`, `admin_remove_wp_logo`) |
+| Classic editor and classic widgets | `classique` | off | everyone | Classic Editor, Classic Widgets |
+
+- **Menu order**: `custom_menu_order` + `menu_order` (priority 20), slugs only, no float positions. Filter `hn_admin_menus_en_bas` (`string[]`) to send other menus to the bottom.
+- **Hiding**: `remove_menu_page()` on `admin_menu` priority 99999 and `WP_Admin_Bar::remove_node()` on `wp_before_admin_bar_render` priority 99999 (admin and front end). The settings tab lists the top-level menus and admin bar entries as registered on that page (before hiding); slugs saved but no longer registered stay listed. Front-only admin bar entries (Breakdance, Customize) are typed by ID. *Réglages > HN Toolkit* is hidden from clients too (`toolkit`, on by default). **Lock-out guard**: hiding is not saved if the account saving the form is not an agency account under the submitted settings.
+- **Columns**: added on `load-edit.php` for the current post type (`manage_{type}_posts_columns` priority 20). Image after the checkbox, only for types that support `thumbnail`; « Modifié le » after Date, sorted by `modified`. If the list already has an equivalent column (`featured_image`, `thumbnail`, `thumb`, `membres_thumb`, `image`, `modified`, `last_modified`, `date_modified`), the module does not add its own.
+- **Editor boxes**: classic editor `remove_meta_box()` (`add_meta_boxes` priority 99); block editor `removeEditorPanel()` of `core/editor` (fallback `core/edit-post`), which hides the panel without touching the account's preferences. Taxonomies and data are untouched.
+- **Login page**: inline CSS on the `login` style, `login_headerurl`, `login_headertext`. Logos: `assets/hn-logo.svg` (grey, login page) and `assets/hn-logo-blanc.svg` (white, admin bar), copied from hungrynuggets.com.
+- **Not covered** (still White Label only): dashboard widgets removal, hidden plugins in the plugin list, admin colour schemes, « Howdy » text, login background image and layout, hidden submenus, WordPress version removal on the front end.
+
+**Duplicates**: same rule as *Sécurité*. A part stays inactive and the tab says so when: `ordre`, `archipel-admin-menu-order.php` or `jmd-admin-menu.php` (with `menu_order`) in mu-plugins; `actualites`, `rename-posts-to-actualites.php` (with `post_type_labels_post`) or `jmd-admin-menu.php`; `connexion`, `pied`, `masquer`, White Label active with *enable white label* on and the matching setting filled; `masquer`, a published FluentSnippets file `*masquer-les-menus*`; `classique`, Classic Editor active. Plugin state is read from `active_plugins`, so the check works on `wp-login.php`.
 
 ### Mises à jour LW SEO
 
@@ -241,6 +269,7 @@ GitHub Actions will automatically build and attach the ZIP to the release.
 | `includes/schema-local.php` | LocalBusiness data: sanitize, JSON-LD node, Rank Math import (functions only, always loaded) |
 | `includes/cli-schema.php` | `wp hn-toolkit schema` commands (loaded under WP-CLI) |
 | `includes/modules/*.php` | One file per module |
+| `assets/hn-logo.svg`, `assets/hn-logo-blanc.svg` | HN logos (grey for the login page, white for the admin bar), module Admin et marque blanche |
 
 ### Image options
 

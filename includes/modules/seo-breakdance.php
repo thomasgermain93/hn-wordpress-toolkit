@@ -11,10 +11,9 @@
  *                   balise canonique correcte ») : 301 vers l'accueil, ou 404
  *                   (ex hn-seo-canonical-fixes.php, e2-seo-guards.php, gd-seo.php) ;
  *  - pages        : même chose sur les autres pages statiques (/contact/page/2/) ;
- *  - rendu        : contenu rendu par Breakdance servi aux plugins SEO, qui
- *                   lisent post_content (vide sur un site Breakdance) :
- *                   score et liens de Rank Math, Markdown et llms-full.txt de
- *                   LW SEO (ex hn-seo-breakdance.php) ;
+ *  - rendu        : Rank Math, contenu rendu par Breakdance servi au score et
+ *                   au compteur de liens, qui lisent post_content (vide sur
+ *                   un site Breakdance) (ex hn-seo-breakdance.php) ;
  *  - robots_terme : Rank Math, le robots « index » posé sur un terme passe
  *                   devant le noindex des archives vides
  *                   (ex hn-seo-term-robots-override.php) ;
@@ -237,7 +236,8 @@ function hn_seo_bd_arbre_pagine(int $post_id, array &$vus, int $niveau): bool {
         if (is_string($pagination) && ! in_array($pagination, ['', 'none'], true)) {
             return true;
         }
-        if (substr($type, -11) === 'GlobalBlock' && ! empty($props['content']['content']['block'])) {
+        // Type enregistré « EssentialElements\\Globalblock » (casse de la classe, pas du dossier).
+        if (strtolower(substr($type, -11)) === 'globalblock' && ! empty($props['content']['content']['block'])) {
             if (hn_seo_bd_arbre_pagine((int) $props['content']['content']['block'], $vus, $niveau + 1)) {
                 return true;
             }
@@ -342,10 +342,12 @@ function hn_seo_bd_extraire(string $html): string {
  *
  * Seulement si ce mode est actif : la session de l'administrateur connecté si
  * elle existe, sinon un cookie de 5 minutes pour le premier administrateur
- * (WP-CLI, cron). Il n'est envoyé qu'au site lui-même.
+ * (WP-CLI, cron). hn_seo_bd_recuperer() ne l'envoie qu'à l'hôte du site, sans
+ * suivre de redirection.
  */
 function hn_seo_bd_cookie(): string {
-    $mode = json_decode((string) get_option('breakdance_maintenance_mode_options', ''), true);
+    $option = get_option('breakdance_maintenance_mode_options', '');
+    $mode   = is_string($option) ? json_decode($option, true) : $option;
     if (! is_array($mode) || empty($mode['mode']) || $mode['mode'] === 'disabled') {
         return '';
     }
@@ -361,11 +363,13 @@ function hn_seo_bd_cookie(): string {
 
 /**
  * Rend la page côté front (requête HTTP vers le site) et renvoie sa zone de contenu.
+ *
+ * @return string|null Zone de contenu ('' si la page est vide), null si la requête a échoué.
  */
-function hn_seo_bd_recuperer(int $post_id): string {
+function hn_seo_bd_recuperer(int $post_id) {
     $url = get_permalink($post_id);
     if (! $url) {
-        return '';
+        return null;
     }
     $args = [
         'timeout'     => 20,
@@ -376,11 +380,16 @@ function hn_seo_bd_recuperer(int $post_id): string {
     ];
     $cookie = hn_seo_bd_cookie();
     if ($cookie !== '') {
-        $args['headers'] = ['Cookie' => $cookie];
+        // Cookie de session : seulement vers l'hôte du site, et jamais à travers une redirection.
+        if (strtolower((string) wp_parse_url($url, PHP_URL_HOST)) !== strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST))) {
+            return null;
+        }
+        $args['headers']     = ['Cookie' => $cookie];
+        $args['redirection'] = 0;
     }
     $reponse = wp_remote_get($url, $args);
     if (is_wp_error($reponse) || (int) wp_remote_retrieve_response_code($reponse) !== 200) {
-        return '';
+        return null;
     }
     return hn_seo_bd_extraire((string) wp_remote_retrieve_body($reponse));
 }
@@ -402,7 +411,8 @@ function hn_seo_bd_contenu(int $post_id, bool $peut_rendre = false, bool $force 
     }
     $empreinte = hn_seo_bd_empreinte($post_id);
     $stocke    = (string) get_post_meta($post_id, HN_SEO_BD_META_HTML, true);
-    $a_jour    = $stocke !== '' && get_post_meta($post_id, HN_SEO_BD_META_HASH, true) === $empreinte;
+    // Une page rendue vide garde son empreinte : pas de nouveau rendu tant qu'elle ne bouge pas.
+    $a_jour    = get_post_meta($post_id, HN_SEO_BD_META_HASH, true) === $empreinte;
 
     if ($a_jour && ! $force) {
         return $stocke;
@@ -412,10 +422,14 @@ function hn_seo_bd_contenu(int $post_id, bool $peut_rendre = false, bool $force 
         return $stocke;
     }
     $html = hn_seo_bd_recuperer($post_id);
-    if ($html === '') {
-        return $stocke;
+    if ($html === null) {
+        return $stocke; // Échec de la requête : on garde l'ancien rendu, nouvel essai plus tard.
     }
-    update_post_meta($post_id, HN_SEO_BD_META_HTML, wp_slash($html));
+    if ($html === '') {
+        delete_post_meta($post_id, HN_SEO_BD_META_HTML);
+    } else {
+        update_post_meta($post_id, HN_SEO_BD_META_HTML, wp_slash($html));
+    }
     update_post_meta($post_id, HN_SEO_BD_META_HASH, $empreinte);
     return $html;
 }
@@ -424,7 +438,7 @@ function hn_seo_bd_contenu(int $post_id, bool $peut_rendre = false, bool $force 
  * Planifie le rendu d'une page dans une minute (une seule fois).
  */
 function hn_seo_bd_planifier(int $post_id): void {
-    if ($post_id > 0 && ! wp_next_scheduled(HN_SEO_BD_CRON, [$post_id])) {
+    if ($post_id > 0 && hn_seo_bd_a_rendre($post_id) && ! wp_next_scheduled(HN_SEO_BD_CRON, [$post_id])) {
         wp_schedule_single_event(time() + 60, HN_SEO_BD_CRON, [$post_id]);
     }
 }
@@ -434,9 +448,10 @@ if (hn_seo_bd_actif('rendu')) {
         hn_seo_bd_contenu((int) $post_id, true);
     });
 
-    // Page enregistrée dans le builder : nouveau rendu en tâche de fond.
+    // Page enregistrée dans le builder : nouveau rendu en tâche de fond (seulement avec Rank Math,
+    // seul plugin qui se sert de ce contenu).
     $hn_seo_bd_meta = function ($meta_id, $post_id, $cle) {
-        if ($cle === '_breakdance_data') {
+        if ($cle === '_breakdance_data' && hn_seo_bd_plugins_seo()['rankmath']) {
             hn_seo_bd_planifier((int) $post_id);
         }
     };
@@ -457,15 +472,6 @@ if (hn_seo_bd_actif('rendu')) {
     add_filter('rank_math/links/content', function ($content, $post_id) {
         $html = hn_seo_bd_contenu((int) $post_id);
         return $html !== '' ? $html : $content;
-    }, 10, 2);
-
-    // LW SEO, Markdown (/page.md, ?format=md) et llms-full.txt : sans ça le corps est vide.
-    add_filter('lw_seo_markdown_source_html', function ($html, $post) {
-        if ((is_string($html) && $html !== '') || ! $post instanceof WP_Post) {
-            return $html;
-        }
-        $rendu = hn_seo_bd_contenu((int) $post->ID);
-        return $rendu !== '' ? $rendu : $html;
     }, 10, 2);
 }
 
@@ -492,7 +498,7 @@ function hn_seo_bd_tout_rendre(bool $force = false, bool $liens = false): array 
             continue;
         }
         $html = hn_seo_bd_contenu($id, true, $force);
-        if ($html === '') {
+        if ($html === '') { // Page vide ou requête en échec.
             $vides[] = $id;
             continue;
         }
@@ -507,7 +513,7 @@ function hn_seo_bd_tout_rendre(bool $force = false, bool $liens = false): array 
 
 if (defined('WP_CLI') && WP_CLI) {
     /**
-     * Prépare le contenu rendu des pages Breakdance pour les plugins SEO.
+     * Prépare le contenu rendu des pages Breakdance pour Rank Math.
      *
      * ## OPTIONS
      *
@@ -741,8 +747,8 @@ function hn_seo_bd_render_settings(): void {
             <tr>
                 <th scope="row">Contenu rendu</th>
                 <td>
-                    <label><input type="checkbox" name="<?php echo esc_attr($nom); ?>[rendu]" value="1" <?php checked($r['rendu']); ?>> Donner aux plugins SEO le contenu affiché par Breakdance</label>
-                    <p class="description">Les plugins SEO lisent le contenu WordPress, vide sur une page Breakdance. Avec Rank Math : score SEO (au lieu de « N/A ») et compteur de liens du listing. Avec LW SEO : corps du Markdown (<code>?format=md</code>) et de <code>llms-full.txt</code>. La page est rendue par une requête du site vers lui-même, puis gardée en cache jusqu'à sa prochaine modification ; le rendu se refait en tâche de fond après chaque enregistrement dans Breakdance. Pour tout préparer d'un coup : <code>wp hn-toolkit seo render</code> (ajouter <code>--links</code> avec Rank Math), puis, pour le score, Rank Math &gt; Statut et outils &gt; Recalculer les notes SEO.</p>
+                    <label><input type="checkbox" name="<?php echo esc_attr($nom); ?>[rendu]" value="1" <?php checked($r['rendu']); ?>> Rank Math : analyser le contenu affiché par Breakdance</label>
+                    <p class="description">Rank Math lit le contenu WordPress, vide sur une page Breakdance : le score SEO reste « N/A » et le compteur de liens à 0. La page est rendue par une requête du site vers lui-même, puis gardée en cache jusqu'à sa prochaine modification ; le rendu se refait en tâche de fond après chaque enregistrement dans Breakdance. Pour tout préparer d'un coup : <code>wp hn-toolkit seo render --links</code>, puis Rank Math &gt; Statut et outils &gt; Recalculer les notes SEO. Sans effet avec LW SEO et Slim SEO, qui n'analysent pas le contenu (pour une page Breakdance, LW SEO reçoit déjà le contenu rendu par Breakdance pour son Markdown).</p>
                     <p class="description">Contenus en cache : <?php echo (int) hn_seo_bd_nb_rendus(); ?>.</p>
                     <?php hn_seo_bd_render_doublon('rendu'); ?>
                 </td>

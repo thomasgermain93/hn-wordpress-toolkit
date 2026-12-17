@@ -588,27 +588,41 @@ function hn_admin_afficher_colonne(string $colonne, int $post_id): void {
     echo '<br><span class="hn-modifie-heure">' . esc_html(wp_date((string) get_option('time_format'), $horodatage)) . '</span>';
 }
 
+/**
+ * Branche les colonnes du module sur la liste d'un type de contenu.
+ */
+function hn_admin_brancher_colonnes(string $type): void {
+    if ($type === '' || ! post_type_exists($type)) {
+        return;
+    }
+    add_filter("manage_{$type}_posts_columns", function ($colonnes) use ($type) {
+        return is_array($colonnes) ? hn_admin_ajouter_colonnes($colonnes, $type) : $colonnes;
+    }, 20);
+    add_action("manage_{$type}_posts_custom_column", function ($colonne, $post_id) {
+        hn_admin_afficher_colonne((string) $colonne, (int) $post_id);
+    }, 10, 2);
+    add_filter("manage_edit-{$type}_sortable_columns", function ($colonnes) {
+        $colonnes['hn_modifie'] = ['modified', true];
+        return $colonnes;
+    });
+}
+
 if (hn_admin_actif('colonne_image') || hn_admin_actif('colonne_modifie')) {
     add_action('load-edit.php', function () {
         $ecran = get_current_screen();
         if (! $ecran || ! $ecran->post_type) {
             return;
         }
-        $type = $ecran->post_type;
-        add_filter("manage_{$type}_posts_columns", function ($colonnes) use ($type) {
-            return is_array($colonnes) ? hn_admin_ajouter_colonnes($colonnes, $type) : $colonnes;
-        }, 20);
-        add_action("manage_{$type}_posts_custom_column", function ($colonne, $post_id) {
-            hn_admin_afficher_colonne((string) $colonne, (int) $post_id);
-        }, 10, 2);
-        add_filter("manage_{$ecran->id}_sortable_columns", function ($colonnes) {
-            $colonnes['hn_modifie'] = ['modified', true];
-            return $colonnes;
-        });
+        hn_admin_brancher_colonnes($ecran->post_type);
         add_action('admin_head', function () {
             echo '<style>.wp-list-table .column-hn_image{width:56px}.wp-list-table .column-hn_image img{width:48px;height:48px;object-fit:cover;border-radius:4px;display:block}.wp-list-table .column-hn_modifie{width:120px}.hn-modifie-heure{color:#646970;font-size:12px}</style>';
         });
     });
+    // Modification rapide : la ligne est rendue à nouveau par admin-ajax.php, où load-edit.php ne passe pas.
+    add_action('wp_ajax_inline-save', function () {
+        $type = isset($_POST['post_type']) ? sanitize_key(wp_unslash($_POST['post_type'])) : '';
+        hn_admin_brancher_colonnes($type);
+    }, 0);
 }
 
 // ─── 5. Boîtes de l'éditeur masquées aux clients ───────────────────────────
@@ -845,7 +859,7 @@ function hn_admin_render_settings(): void {
                 <td>
                     <label><input type="checkbox" name="<?php echo esc_attr($nom); ?>[masquer]" value="1" <?php checked($r['masquer']); ?>> Masquer aux clients les menus et entrées cochés</label>
                     <?php hn_admin_render_doublon('masquer'); ?>
-                    <p class="description">Masquer n'est pas interdire : une adresse d'admin tapée à la main reste accessible selon les droits WordPress du compte. Aucun sous-menu n'est retiré, ce qui évite les erreurs d'accès des rôles restreints.</p>
+                    <p class="description">Masquer n'est pas interdire : une adresse d'admin tapée à la main reste accessible selon les droits WordPress du compte. Seule la page HN Toolkit est retirée du sous-menu Réglages (si la case est cochée) : les autres sous-menus restent, ce qui évite les erreurs d'accès des rôles restreints.</p>
                     <h4 style="margin:16px 0 8px">Menu latéral</h4>
                     <?php hn_admin_render_cases($nom . '[menus]', $menus, $r['menus']); ?>
                     <p style="margin-top:8px"><label><input type="checkbox" name="<?php echo esc_attr($nom); ?>[toolkit]" value="1" <?php checked($r['toolkit']); ?>> Réglages &gt; HN Toolkit</label></p>

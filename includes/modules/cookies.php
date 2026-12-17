@@ -45,7 +45,7 @@
 defined('ABSPATH') || exit;
 
 const HN_CK_TERMSFEED = 'https://www.termsfeed.com/public/cookie-consent/4.2.0/cookie-consent.js';
-const HN_CK_DETECTION = 3; // version de la logique de détection (invalide la mémoire)
+const HN_CK_DETECTION = 4; // version de la logique de détection (invalide la mémoire)
 
 // ─── Réglages ──────────────────────────────────────────────────────────────
 
@@ -336,6 +336,8 @@ function hn_ck_motifs(): array {
         'defaut'   => '/[\'"]consent[\'"]\s*,\s*[\'"]default[\'"]/i',
         'banniere' => '~termsfeed\.com/public/cookie-consent|cookieconsent\.run\s*\(~i',
         'iframes'  => '~data-hn-(?:map-)?src|hn-map-gate|data-cookie-consent=\\\\?["\'][a-z-]+\\\\?["\']\s+id=\\\\?["\']mcjs~i',
+        // Bannière tierce chargée par un snippet (CookieYes encore posé ainsi sur quelques sites) : met tout en pause.
+        'tiers'    => '~cdn-cookieyes\.com/|consent\.cookiebot\.com/|cdn\.iubenda\.com/cs/|app\.termly\.io/(?:embed|resource-blocker)|cdn\.cookie-script\.com/~i',
     ];
 }
 
@@ -362,7 +364,11 @@ function hn_ck_detection(bool $forcer = false): array {
     foreach (hn_ck_sources() as $libelle => $code) {
         foreach (hn_ck_motifs() as $partie => $motif) {
             if (preg_match($motif, $code)) {
-                $res[$partie][] = $libelle;
+                if ($partie === 'tiers') {
+                    $res['extensions'][] = 'bannière tierce chargée par ' . $libelle;
+                } else {
+                    $res[$partie][] = $libelle;
+                }
             }
         }
     }
@@ -798,7 +804,8 @@ function hn_ck_reecrire($html) {
             $src = html_entity_decode($s[2][0], ENT_QUOTES);
             foreach ($services as $id => $service) {
                 if (preg_match('#' . $service['motif'] . '#i', $src)) {
-                    $attr = sprintf('data-hn-src=%1$s%2$s%1$s data-hn-service="%3$s" hidden', $s[1][0], $s[2][0], esc_attr($id));
+                    // Même guillemet que l'attribut d'origine : une iframe écrite dans une chaîne JS reste valide.
+                    $attr = sprintf('data-hn-src=%1$s%2$s%1$s data-hn-service=%1$s%3$s%1$s hidden', $s[1][0], $s[2][0], esc_attr($id));
                     return substr_replace($tag, $attr, $s[0][1], strlen($s[0][0]));
                 }
             }

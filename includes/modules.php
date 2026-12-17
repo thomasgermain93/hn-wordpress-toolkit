@@ -102,7 +102,7 @@ function hn_toolkit_modules(): array {
         ],
         'seo_breakdance' => [
             'name'        => 'Garde-fous SEO Breakdance',
-            'description' => 'Pages paginées en double (/page/2/ sur l\'accueil statique) redirigées, contenu rendu par Breakdance donné à Rank Math et LW SEO, robots des termes prioritaire, SearchAction retiré en option.',
+            'description' => 'Pages paginées en double (/page/2/ sur l\'accueil statique) redirigées, contenu rendu par Breakdance donné à Rank Math (score, liens), robots des termes prioritaire, SearchAction retiré en option.',
             'icon'        => 'dashicons-search',
             'option'      => 'hn_module_seo_breakdance',
             'default'     => false,

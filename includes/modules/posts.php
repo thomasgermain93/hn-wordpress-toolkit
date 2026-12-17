@@ -73,15 +73,16 @@ add_action('admin_bar_menu', function (WP_Admin_Bar $bar) {
  * être redirigées : selon le plugin SEO, elles peuvent être résolues comme un
  * « faux » is_home() (aucune page réelle correspondante).
  *
- * Couvre : LW SEO (lw_sitemap), sitemaps core (sitemap, sitemap-stylesheet),
- * Rank Math (rank_math_sitemap), Yoast (sitemap, yoast-sitemap-xsl), robots.txt,
- * avec repli sur le chemin de l'URL demandée.
+ * Couvre : LW SEO (lw_sitemap, et lw_llms_txt pour /llms.txt et /llms-full.txt),
+ * sitemaps core (sitemap, sitemap-stylesheet), Rank Math (rank_math_sitemap),
+ * Yoast (sitemap, yoast-sitemap-xsl), robots.txt, avec repli sur le chemin de
+ * l'URL demandée.
  */
 function hn_toolkit_posts_is_machine_request() {
     if (function_exists('is_robots') && is_robots()) {
         return true;
     }
-    foreach (array('lw_sitemap', 'sitemap', 'sitemap-stylesheet', 'rank_math_sitemap', 'yoast-sitemap-xsl') as $var) {
+    foreach (array('lw_sitemap', 'lw_llms_txt', 'sitemap', 'sitemap-stylesheet', 'rank_math_sitemap', 'yoast-sitemap-xsl') as $var) {
         if (get_query_var($var, '') !== '' && get_query_var($var, '') !== false) {
             return true;
         }
@@ -89,7 +90,7 @@ function hn_toolkit_posts_is_machine_request() {
     $uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
     $path = strtolower((string) wp_parse_url($uri, PHP_URL_PATH));
     $base = basename($path);
-    if ($base === 'robots.txt') {
+    if ($base === 'robots.txt' || $base === 'llms.txt' || $base === 'llms-full.txt') {
         return true;
     }
     return (bool) preg_match('#^(sitemap|wp-sitemap|[a-z0-9_-]+-sitemap)[a-z0-9_.-]*\.(xml|xsl)$#', $base);

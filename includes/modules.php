@@ -100,6 +100,15 @@ function hn_toolkit_modules(): array {
             'file'        => 'securite.php',
             'settings'    => hn_toolkit_page_url('securite'),
         ],
+        'seo_breakdance' => [
+            'name'        => 'Garde-fous SEO Breakdance',
+            'description' => 'Pages paginées en double (/page/2/ sur l\'accueil statique) redirigées, contenu rendu par Breakdance donné à Rank Math (score, liens), robots des termes prioritaire, SearchAction retiré en option.',
+            'icon'        => 'dashicons-search',
+            'option'      => 'hn_module_seo_breakdance',
+            'default'     => false,
+            'file'        => 'seo-breakdance.php',
+            'settings'    => hn_toolkit_page_url('seo_breakdance'),
+        ],
         'lw_seo_updater' => [
             'name'        => 'Mises à jour LW SEO',
             'description' => 'Propose les mises à jour de LW SEO (hors wordpress.org) depuis ses releases GitHub. Les mises à jour automatiques restent réglées par WordPress.',

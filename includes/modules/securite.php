@@ -173,11 +173,99 @@ function hn_securite_contexte_systeme(): bool {
 }
 
 /**
- * IP de la requête : REMOTE_ADDR seulement, les en-têtes X-Forwarded-* se falsifient.
+ * Plages IP officielles de Cloudflare (https://www.cloudflare.com/ips/, relevées
+ * le 17/12/2026). Filtre `hn_securite_cloudflare_ips` pour les compléter.
+ *
+ * @return string[] CIDR IPv4 et IPv6.
+ */
+function hn_securite_cloudflare_ips(): array {
+    return (array) apply_filters('hn_securite_cloudflare_ips', [
+        '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
+        '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20',
+        '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+        '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+        '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32',
+        '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+    ]);
+}
+
+/**
+ * L'IP appartient-elle à l'une des plages (CIDR IPv4 ou IPv6, ou IP seule) ?
+ *
+ * @param string   $ip
+ * @param string[] $plages
+ */
+function hn_securite_ip_dans($ip, array $plages): bool {
+    $bin = @inet_pton((string) $ip);
+    if ($bin === false) {
+        return false;
+    }
+    foreach ($plages as $plage) {
+        $parts  = explode('/', (string) $plage, 2);
+        $reseau = @inet_pton($parts[0]);
+        if ($reseau === false || strlen($reseau) !== strlen($bin)) {
+            continue;
+        }
+        $bits = isset($parts[1]) ? (int) $parts[1] : strlen($bin) * 8;
+        $bits = max(0, min($bits, strlen($bin) * 8));
+        $octets = intdiv($bits, 8);
+        $reste  = $bits % 8;
+        if (substr($bin, 0, $octets) !== substr($reseau, 0, $octets)) {
+            continue;
+        }
+        if ($reste === 0) {
+            return true;
+        }
+        $masque = (0xFF << (8 - $reste)) & 0xFF;
+        if ((ord($bin[$octets]) & $masque) === (ord($reseau[$octets]) & $masque)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Valeur d'en-tête nettoyée, ou '' si ce n'est pas une IP valide.
+ */
+function hn_securite_ip_valide($valeur): string {
+    $ip = trim(sanitize_text_field(wp_unslash((string) $valeur)));
+    return filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : '';
+}
+
+/**
+ * IP du visiteur.
+ *
+ * Par défaut REMOTE_ADDR : les en-têtes X-Forwarded-* se falsifient. Deux
+ * exceptions, seulement quand la connexion vient d'un proxy connu :
+ *  - proxy de confiance (filtre `hn_securite_trusted_proxies`, CIDR, vide par
+ *    défaut ; ex. Traefik des sites de dev) : dernière IP de X-Forwarded-For,
+ *    celle que ce proxy a ajoutée ;
+ *  - Cloudflare (hn_securite_cloudflare_ips()) : CF-Connecting-IP.
+ * Sans cela, derrière Cloudflare, tous les visiteurs partageraient la même
+ * limite de demandes.
  */
 function hn_securite_ip(): string {
-    $ip = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : '';
-    return filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : '';
+    $ip = isset($_SERVER['REMOTE_ADDR']) ? hn_securite_ip_valide($_SERVER['REMOTE_ADDR']) : '';
+    if ($ip === '') {
+        return '';
+    }
+
+    $proxys = (array) apply_filters('hn_securite_trusted_proxies', []);
+    if ($proxys && ! empty($_SERVER['HTTP_X_FORWARDED_FOR']) && hn_securite_ip_dans($ip, $proxys)) {
+        $chaine  = explode(',', (string) $_SERVER['HTTP_X_FORWARDED_FOR']);
+        $derniere = hn_securite_ip_valide(end($chaine));
+        if ($derniere !== '') {
+            $ip = $derniere;
+        }
+    }
+
+    if (! empty($_SERVER['HTTP_CF_CONNECTING_IP']) && hn_securite_ip_dans($ip, hn_securite_cloudflare_ips())) {
+        $client = hn_securite_ip_valide($_SERVER['HTTP_CF_CONNECTING_IP']);
+        if ($client !== '') {
+            $ip = $client;
+        }
+    }
+    return $ip;
 }
 
 /**
@@ -741,7 +829,7 @@ function hn_securite_render_settings(): void {
                     <p class="description">La demande reçoit la réponse habituelle (« vérifiez vos e-mails ») mais aucun mail ne part. Un administrateur qui a perdu son mot de passe le change depuis le profil d'un autre administrateur ou en WP-CLI.</p>
                     <?php hn_securite_render_doublon('reset'); ?>
                     <p style="margin-top:12px"><label><input type="checkbox" name="<?php echo esc_attr($nom); ?>[limite]" value="1" <?php checked($r['limite']); ?>> Limiter les demandes à <?php echo (int) HN_SECURITE_RESET_MAX; ?> par heure, par adresse IP et par compte</label></p>
-                    <p class="description">Formulaire de WordPress, de WooCommerce et de Breakdance. L'IP lue est celle de la connexion (REMOTE_ADDR) : derrière un proxy qui ne la transmet pas, tous les visiteurs partagent la même limite.</p>
+                    <p class="description">Formulaire de WordPress, de WooCommerce et de Breakdance. Derrière Cloudflare, l'IP du visiteur est lue dans l'en-tête CF-Connecting-IP (seulement si la connexion vient bien d'une IP Cloudflare). Derrière un autre proxy, il faut le déclarer avec le filtre hn_securite_trusted_proxies, sinon tous les visiteurs partagent la même limite.</p>
                     <?php hn_securite_render_doublon('limite'); ?>
                 </td>
             </tr>

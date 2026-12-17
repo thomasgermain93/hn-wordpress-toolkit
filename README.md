@@ -20,6 +20,7 @@ The **Settings > HN Toolkit** page opens on a dashboard: one card per module (ic
 | Ordre manuel | `hn_module_ordre_manuel` | off | HN Toolkit > Ordre manuel |
 | Schéma entreprise locale | `hn_module_schema_local` | off | HN Toolkit > Schéma entreprise locale |
 | Sécurité | `hn_module_securite` | off | HN Toolkit > Sécurité |
+| Garde-fous SEO Breakdance | `hn_module_seo_breakdance` | off | HN Toolkit > SEO Breakdance |
 | Mises à jour LW SEO | `hn_module_lw_seo_updater` | on | — |
 | Import / export de la configuration | `hn_module_config` | on | HN Toolkit > Import / export |
 
@@ -79,6 +80,30 @@ Brings into the Toolkit the hardening that was added by hand on the fleet after 
 - **Alert**: e-mail to the configured address (default: site admin e-mail) on `user_register`, `set_user_role`, `add_user_role` when the role becomes `administrator`, once per account and request.
 
 **Duplicates**: if the old mu-plugin (detected by file in `WPMU_PLUGIN_DIR`) or the published snippet (`@status: published` in its storage file, even if FluentSnippets itself is inactive) is still there, the matching part stays inactive and the settings tab says so. To switch a site over: install the Toolkit, turn the module on, tick the options, then delete the old file **as the subscription user** (or deactivate the snippet in FluentSnippets); the module takes over on the next request.
+
+### Garde-fous SEO Breakdance
+
+Brings into the Toolkit the SEO fixes added by hand on Breakdance sites of the fleet. Off by default. Each part is a separate checkbox in *HN Toolkit > SEO Breakdance* (option `hn_seo_breakdance`, not in the config export: whether a site has a search or paginated pages is site-specific). Each SEO plugin hook is registered independently and is inert when that plugin is absent, so Rank Math and LW SEO can coexist during a migration.
+
+| Sub-option | Key | Default once the module is on | Replaces |
+|---|---|---|---|
+| Duplicate `/page/N/` on the static front page | `accueil` | on | `hn-seo-canonical-fixes.php` (funerailles.eu), `e2-seo-guards.php` (hippotherapie-lentredeux.be), pagination part of `gd-seo.php` (gdhome-solutions.be) |
+| Same on other static pages | `pages` | off | none |
+| Answer: `301` to the URL without pagination, or `404` | `mode` | `301` | |
+| Rendered Breakdance content for SEO plugins | `rendu` | on | `hn-seo-breakdance.php` (orthochatelain.com) |
+| Rank Math: term robots « index » wins over « noindex empty archives » | `robots_terme` | on | `hn-seo-term-robots-override.php` (orthochatelain.com) |
+| Remove SearchAction from the WebSite schema | `searchaction` | off | `nook-seo.php` (getnook.eu, SearchAction line only) |
+
+- **Duplicate pagination**: on a static page (`is_page()`, which includes the static front page), `/page/N/` and `?paged=N` answer 200 with the page content and a canonical to the page (GSC « Autre page avec balise canonique correcte »). `template_redirect` priority 1 (before `redirect_canonical`, so `?paged=3` is one hop): 301 to the page URL, other query args (utm, gclid) kept; or `set_404()` + 404 status, the site's own 404 template (Breakdance or theme) renders. Archives, the posts page, a « latest posts » front page and search are never touched (their pagination is real). A page whose own Breakdance tree, or a Global Block it embeds, contains a Post Loop / Posts List with `pagination` other than `none`, or whose content has `<!--nextpage-->` or a core Query Loop pagination block, is left alone; unreadable Breakdance data counts as paginated. A loop placed in a Breakdance **template** is not detected: filter `hn_seo_bd_pagination_reelle` (`bool $reelle, int $post_id`). Previews and Breakdance builder requests are skipped.
+- **Rendered content**: SEO plugins read `post_content`, empty on a Breakdance page. The page is fetched from the site itself (`wp_remote_get` of the permalink, `sslverify` from `https_local_ssl_verify` like core loopbacks), reduced to its `<main>` (header, footer, nav, scripts, styles, SVG removed) and cached in post meta `_hn_seo_bd_html`, with a hash of `_breakdance_data` + `post_modified` (`_hn_seo_bd_hash`). The HTTP render only happens in Rank Math's score recalculation tool, WP-CLI and cron; elsewhere (front end, save) the cache is served, even stale, and a single cron render is scheduled (`hn_seo_bd_rendre`, also scheduled whenever `_breakdance_data` changes). When Breakdance's maintenance mode is on, the request carries the logged-in admin's cookie, or a 5-minute cookie of the first administrator (WP-CLI, cron); never otherwise.
+  - Rank Math: `rank_math/recalculate_score/data` (score in the list instead of N/A) and `rank_math/links/content` (link counters). The score itself is computed in JavaScript: run `wp hn-toolkit seo render --links`, then *Rank Math > Status & Tools > Database Tools > Recalculate SEO scores*.
+  - LW SEO: `lw_seo_markdown_source_html` feeds the body of the Markdown version (`/page.md`, `?format=md`) and of `llms-full.txt`, empty otherwise on Breakdance pages. LW marks this filter `@internal` (used by its Bricks integration): to re-check on LW updates.
+  - Slim SEO: nothing to feed (no content analysis).
+  - WP-CLI: `wp hn-toolkit seo render [--force] [--links]`.
+- **Term robots (Rank Math)**: Rank Math applies `noindex_empty_taxonomies` after the term setting, so an archive without posts but with real content could not be indexed. `rank_math/frontend/robots` priority 99: a term whose `rank_math_robots` contains `index` drops `noindex`. The Rank Math taxonomy sitemap still omits empty terms. **LW SEO** has a per-term noindex flag only, and no « noindex empty archives » setting: nothing to override. (A site that recreated that rule in a mu-plugin, e.g. `hn-lw-compat.php` `noindex_empty_terms`, handles it there.)
+- **SearchAction**: Rank Math `rank_math/json_ld/disable_search`; Slim SEO `slim_seo_schema_searchaction_enable`; LW SEO `lw_seo_schema_node` for versions that have it, and for 1.9.x (no schema filter) LW's `wp_head` priority-99 output is buffered between priorities 98 and 100: each JSON-LD script containing a SearchAction is decoded, `potentialAction` is removed from the WebSite node only, and the script is re-encoded with LW's own flags. Unreadable JSON or an unexpected buffer level leaves the output untouched.
+
+**Duplicates**: same rule as *Sécurité*: if one of the old mu-plugins listed above is present (file in `WPMU_PLUGIN_DIR`; for `gd-seo.php`, `e2-seo-guards.php`, `nook-seo.php` only when it contains the matching code), that part stays inactive and the settings tab says so. Remove the old code (or only the relevant lines of a file that does more) as the subscription user; the module takes over on the next request.
 
 ### Mises à jour LW SEO
 

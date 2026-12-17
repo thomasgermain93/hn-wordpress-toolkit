@@ -124,7 +124,7 @@ function hn_toolkit_dashboard_render(): void {
 /**
  * Validate and apply a module toggle request.
  *
- * @return array{slug: string, active: bool}|WP_Error
+ * @return array{slug: string, active: bool, refuse: bool}|WP_Error
  */
 function hn_toolkit_handle_toggle() {
     if (! current_user_can('manage_options')) {
@@ -138,9 +138,12 @@ function hn_toolkit_handle_toggle() {
     if (! isset($modules[$slug])) {
         return new WP_Error('module', 'Module inconnu.');
     }
-    $active = ! empty($_POST['active']);
-    update_option($modules[$slug]['option'], $active);
-    return ['slug' => $slug, 'active' => $active];
+    $demande = ! empty($_POST['active']);
+    update_option($modules[$slug]['option'], $demande);
+    // État relu après coup : un module peut refuser le changement (filtre pre_update_option_*,
+    // qui pose alors son propre message d'erreur).
+    $active = hn_module_active($slug);
+    return ['slug' => $slug, 'active' => $active, 'refuse' => $active !== $demande];
 }
 
 // Classic form post, then back to the dashboard: the full reload refreshes the tabs and
@@ -151,12 +154,14 @@ add_action('admin_post_hn_toolkit_module', function () {
         wp_die(esc_html($result->get_error_message()), 403);
     }
     $modules = hn_toolkit_modules();
-    add_settings_error(
-        'hn_toolkit_config',
-        'module_saved',
-        sprintf('Module « %s » %s.', $modules[$result['slug']]['name'], $result['active'] ? 'activé' : 'désactivé'),
-        'success'
-    );
+    if (empty($result['refuse'])) {
+        add_settings_error(
+            'hn_toolkit_config',
+            'module_saved',
+            sprintf('Module « %s » %s.', $modules[$result['slug']]['name'], $result['active'] ? 'activé' : 'désactivé'),
+            'success'
+        );
+    }
     set_transient('settings_errors', get_settings_errors('hn_toolkit_config'), 30);
     wp_safe_redirect(hn_toolkit_page_url() . '#hn-module-' . $result['slug']);
     exit;

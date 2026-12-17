@@ -91,6 +91,15 @@ function hn_toolkit_modules(): array {
             'file'        => 'schema-local.php',
             'settings'    => hn_toolkit_page_url('schema'),
         ],
+        'securite' => [
+            'name'        => 'Sécurité',
+            'description' => 'Ferme la liste des comptes aux anonymes, coupe le mot de passe oublié des administrateurs et le limite à 3 demandes par heure. En option : verrou des plugins et thèmes, code de connexion par e-mail, alerte nouvel administrateur.',
+            'icon'        => 'dashicons-shield',
+            'option'      => 'hn_module_securite',
+            'default'     => false,
+            'file'        => 'securite.php',
+            'settings'    => hn_toolkit_page_url('securite'),
+        ],
         'lw_seo_updater' => [
             'name'        => 'Mises à jour LW SEO',
             'description' => 'Propose les mises à jour de LW SEO (hors wordpress.org) depuis ses releases GitHub. Les mises à jour automatiques restent réglées par WordPress.',

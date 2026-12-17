@@ -19,6 +19,7 @@ The **Settings > HN Toolkit** page opens on a dashboard: one card per module (ic
 | Désactiver les pages de médias | `hn_disable_media_pages` | off | — |
 | Ordre manuel | `hn_module_ordre_manuel` | off | HN Toolkit > Ordre manuel |
 | Schéma entreprise locale | `hn_module_schema_local` | off | HN Toolkit > Schéma entreprise locale |
+| Sécurité | `hn_module_securite` | off | HN Toolkit > Sécurité |
 | Mises à jour LW SEO | `hn_module_lw_seo_updater` | on | — |
 | Import / export de la configuration | `hn_module_config` | on | HN Toolkit > Import / export |
 
@@ -56,6 +57,28 @@ add_filter('hn_toolkit_ordre_tri', function (array $orderby, string $post_type) 
 ```
 
 After saving, the plugin runs `clean_post_cache()` on each post and `do_action('litespeed_purge_all')`.
+
+### Sécurité
+
+Brings into the Toolkit the hardening that was added by hand on the fleet after the « lost password » botnet of 26/08/2026 (the bot read `/wp-json/wp/v2/users` to harvest logins, then replayed them on `wp-login.php?action=lostpassword`). Off by default: a site that receives the update changes nothing. Each protection is a separate checkbox in *HN Toolkit > Sécurité* (option `hn_securite`, **not** in the config export: the agency whitelist must not travel between sites unnoticed). WP-CLI and cron are never restricted.
+
+| Sub-option | Key | Default once the module is on | Replaces |
+|---|---|---|---|
+| Close the user list | `users` | on | `hn-hardening-users.php` |
+| No reset e-mail for administrators | `reset` | on | FluentSnippets « Bloquer réinitialisation mot de passe (admins) » |
+| 3 reset requests per hour, per IP and per account | `limite` | on | `hn-limit-reset.php` |
+| File lock (agency whitelist) | `verrou` | off | `hn-lock-file-mods.php` |
+| E-mail login code for administrators | `deuxfa` | off | `hn-2fa-admins.php` + Two Factor plugin |
+| Alert on new administrator | `alerte` | off | `hn-alertes-securite.php` (creation / promotion part) |
+
+- **Close the user list**: wraps the `permission_callback` of the GET `/wp/v2/users*` routes (filter `rest_endpoints`). Not `rest_pre_dispatch`: ACF / SCF hooks it and returns NULL unconditionally, which silently discards any earlier short-circuit (site looks protected, still answers 200). Anonymous: 401; logged in without `edit_posts` / `list_users`: 403; `edit_posts` keeps access (Gutenberg author selector). `/wp/v2/users/me` is left alone. Numeric `?author=N` returns a 404 for anonymous visitors (no 301, it would leak the slug). The `users` provider is removed from the core sitemap (`wp_sitemaps_add_provider`).
+- **No reset e-mail for administrators**: `send_retrieve_password_email` returns false for protected roles. Core reads it *before* the key is generated, so the visitor gets the normal « check your e-mail » answer, no key is written and no mail is sent (works for every form using `retrieve_password()`, Breakdance included). WooCommerce: `woocommerce_email_enabled_customer_reset_password` (checked by reading WooCommerce's code, not tested: WooCommerce generates the key before the e-mail step, so a key is written but never sent). `allow_password_reset` is deliberately not used: its « not allowed for this user » message confirms the account exists. Protected roles: filter `hn_toolkit_securite_roles_reset` (default `['administrator']`; the old snippet also covered `editor` and `shop_manager`).
+- **Rate limit**: `lostpassword_post` (core, WooCommerce, Breakdance), transients `hn_lp_ip_<md5>` and `hn_lp_u_<ID>`, 1 h. A logged-in user with `edit_users` sending a link from the users list is not counted. Client IP (`hn_securite_ip()`): `REMOTE_ADDR`, except when the connection comes from a known proxy. From a Cloudflare IP (official IPv4 and IPv6 ranges embedded, filter `hn_securite_cloudflare_ips`) the IP is read from `CF-Connecting-IP`. From a proxy listed in the filter `hn_securite_trusted_proxies` (CIDR, empty by default, e.g. the Traefik of the Coolify dev sites) it is the last entry of `X-Forwarded-For`. Each header value is validated with `FILTER_VALIDATE_IP`, and a forged header from any other address is ignored. Behind an undeclared proxy, every visitor shares one bucket.
+- **File lock**: `user_has_cap` removes `install_*`, `upload_*`, `update_*`, `delete_*` for plugins and themes, `edit_plugins`, `edit_themes` and `update_core` from accounts outside the whitelist (e-mail domain, default `hungrynuggets.com`, plus a list of logins). Same list as `hn-lock-file-mods.php`. While the lock is on, a non-whitelisted account can neither deactivate the Toolkit (`map_meta_cap` on `deactivate_plugin`) nor change `hn_securite` / `hn_module_securite` (dashboard switch, settings, config import: `pre_update_option_*`). Saving the lock is refused if the current account is not itself whitelisted. **FluentSnippets** needs `install_plugins`: its menu disappears for non-whitelisted accounts (warning on the settings tab when it is active). Limits: an administrator can still change another account's e-mail; leave the domain empty and list logins for a stricter whitelist. Unlike a mu-plugin, the Toolkit can still be deleted over FTP / SSH.
+- **E-mail login code**: after a successful password login (`wp_login`, last priority) of an administrator with a valid e-mail, the new session is destroyed, a 6-digit code (hashed in user meta `_hn_securite_2fa`, 10 min, 5 attempts) is e-mailed and the user is sent to `wp-login.php?action=hn_code`. At most 5 codes per account per hour (transient `hn_2fa_n_<ID>`), otherwise someone holding the password could request codes endlessly and flood the mailbox. Not tested with Plesk WP Toolkit one-click login. Application passwords and XML-RPC do not go through `wp_login` and are not covered. Lockout recovery: `wp option patch update hn_securite deuxfa 0`. If the Two Factor plugin is active, this part stays off.
+- **Alert**: e-mail to the configured address (default: site admin e-mail) on `user_register`, `set_user_role`, `add_user_role` when the role becomes `administrator`, once per account and request.
+
+**Duplicates**: if the old mu-plugin (detected by file in `WPMU_PLUGIN_DIR`) or the published snippet (`@status: published` in its storage file, even if FluentSnippets itself is inactive) is still there, the matching part stays inactive and the settings tab says so. To switch a site over: install the Toolkit, turn the module on, tick the options, then delete the old file **as the subscription user** (or deactivate the snippet in FluentSnippets); the module takes over on the next request.
 
 ### Mises à jour LW SEO
 

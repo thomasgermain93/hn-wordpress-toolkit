@@ -109,6 +109,15 @@ function hn_toolkit_modules(): array {
             'file'        => 'seo-breakdance.php',
             'settings'    => hn_toolkit_page_url('seo_breakdance'),
         ],
+        'admin' => [
+            'name'        => 'Admin et marque blanche',
+            'description' => 'Ordre du menu, colonnes « Image » et « Modifié le », logo et crédit Hungry Nuggets sur la connexion et dans l\'admin. En option : menus, entrées de barre et boîtes de l\'éditeur masqués aux clients, « Articles » renommé en « Actualités », éditeur classique.',
+            'icon'        => 'dashicons-admin-appearance',
+            'option'      => 'hn_module_admin',
+            'default'     => false,
+            'file'        => 'admin-marque-blanche.php',
+            'settings'    => hn_toolkit_page_url('admin'),
+        ],
         'lw_seo_updater' => [
             'name'        => 'Mises à jour LW SEO',
             'description' => 'Propose les mises à jour de LW SEO (hors wordpress.org) depuis ses releases GitHub. Les mises à jour automatiques restent réglées par WordPress.',

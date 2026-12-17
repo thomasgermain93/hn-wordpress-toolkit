@@ -2,7 +2,7 @@
 /**
  * Plugin Name:  Hungry Nuggets WordPress Toolkit
  * Plugin URI:   https://github.com/thomasgermain93/hn-wordpress-toolkit
- * Description:  Boîte à outils WordPress de Hungry Nuggets, en modules activables depuis Réglages > HN Toolkit : conversion WebP/AVIF, désactivation des commentaires / articles / pages d'auteurs / pages de médias, ordre manuel par glisser-déposer, schéma entreprise locale (JSON-LD LocalBusiness), sécurité (énumération des comptes, mot de passe oublié, verrou des plugins, code de connexion, alerte admin), garde-fous SEO Breakdance (pagination en double, contenu rendu pour Rank Math, robots des termes, SearchAction), admin et marque blanche (ordre du menu, menus masqués aux clients, Actualités, colonnes, logo et crédit HN, éditeur classique), polices Google et GSAP servis depuis le site (Breakdance), mises à jour de LW SEO depuis GitHub, import/export de la configuration. Mise à jour automatique via GitHub.
+ * Description:  Boîte à outils WordPress de Hungry Nuggets, en modules activables depuis Réglages > HN Toolkit : conversion WebP/AVIF, désactivation des commentaires / articles / pages d'auteurs / pages de médias, ordre manuel par glisser-déposer, schéma entreprise locale (JSON-LD LocalBusiness), sécurité (énumération des comptes, mot de passe oublié, verrou des plugins, code de connexion, alerte admin), garde-fous SEO Breakdance (pagination en double, contenu rendu pour Rank Math, robots des termes, SearchAction), admin et marque blanche (ordre du menu, menus masqués aux clients, Actualités, colonnes, logo et crédit HN, éditeur classique), polices Google et GSAP servis depuis le site (Breakdance), cookies et Consent Mode v2 (bannière TermsFeed, contenus tiers bloqués avant accord, politique cookies), mises à jour de LW SEO depuis GitHub, import/export de la configuration. Mise à jour automatique via GitHub.
  * Version:      1.5.0
  * Requires PHP: 7.3
  * Author:       Hungry Nuggets
@@ -37,6 +37,7 @@
  *  - seo_breakdance   hn_module_seo_breakdance   default false
  *  - admin            hn_module_admin            default false
  *  - polices_gsap     hn_module_polices_gsap     default false
+ *  - cookies          hn_module_cookies          default false
  *
  * lw_seo_updater is also switched off by the constant
  * HN_TOOLKIT_DISABLE_LW_SEO_UPDATER (wp-config.php); its source is set by
@@ -60,6 +61,10 @@
  * files depend on each site's fonts. Its working options (hn_polices_gsap_*:
  * queue, copied families, last errors, Breakdance cache state) are internal.
  * Local copies live in wp-content/uploads/hn-toolkit/ (polices/, gsap/).
+ * hn_cookies (module Cookies et Consent Mode v2: sub-options, banner language,
+ * name, privacy URL, colours, cookie policy content) is left out of the export
+ * as well: it is specific to each client. hn_cookies_detection is internal
+ * (duplicate detection result and the signature of the sources it read).
  * -----------------------------------------------------------------------------
  */
 

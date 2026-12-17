@@ -20,8 +20,10 @@
  *                .hn-cookie-reopen, openPreferencesCenter) ;
  *  - iframes   : Google Maps, YouTube et Mailchimp bloqués avant accord. Le
  *                HTML est réécrit côté serveur (src déplacé dans data-hn-src,
- *                script #mcjs en type text/plain), un MutationObserver posé dans
- *                le head rattrape les iframes ajoutées en JS, un encart
+ *                script #mcjs en type text/plain), un script posé dans le head
+ *                neutralise avant insertion les iframes créées en JS (src,
+ *                setAttribute, insertion de nœud, innerHTML), un
+ *                MutationObserver rattrape le reste, un encart
  *                « Gérer mes cookies » remplace le contenu bloqué, qui se
  *                charge dès l'accord (sans recharger la page) ;
  *  - politique : shortcode [hn_cookie_policy] (texte standard ou contenu
@@ -609,6 +611,72 @@ iframe[data-hn-src]{display:none!important}
     return null;
   }
   function permis(x) { return L[x.s.c] === true; }
+
+  // Iframes créées en JS : le navigateur lance la requête dès l'insertion, avant que le
+  // MutationObserver ne passe. On neutralise donc l'adresse avant : propriété src,
+  // setAttribute, insertion d'un nœud, chaînes HTML (innerHTML, insertAdjacentHTML).
+  var EP = w.Element.prototype, NP = w.Node.prototype, IP = w.HTMLIFrameElement ? w.HTMLIFrameElement.prototype : null;
+  var sa = EP.setAttribute, ga = EP.getAttribute, ra = EP.removeAttribute;
+  function bloque(src) {
+    var x = src ? service(String(src)) : null;
+    return (x && !permis(x)) ? x : null;
+  }
+  function deplacer(f, src, x) {
+    sa.call(f, 'data-hn-src', String(src));
+    sa.call(f, 'data-hn-service', x.id);
+    ra.call(f, 'src');
+  }
+  function neutreNoeud(n) {
+    if (!n || (n.nodeType !== 1 && n.nodeType !== 11)) { return; }
+    var fs = n.tagName === 'IFRAME' ? [n] : (n.querySelectorAll ? n.querySelectorAll('iframe[src]') : []);
+    for (var i = 0; i < fs.length; i++) {
+      var src = ga.call(fs[i], 'src'), x = bloque(src);
+      if (x) { deplacer(fs[i], src, x); }
+    }
+  }
+  function html(s) {
+    if (typeof s !== 'string' || !/<iframe/i.test(s)) { return s; }
+    return s.replace(/<iframe\b[^>]*>/gi, function (t) {
+      if (/data-hn-src/i.test(t)) { return t; }
+      return t.replace(/(\s)src\s*=\s*(["'])(.*?)\2/i, function (m, a, q, u) {
+        var x = bloque(u.replace(/&amp;/g, '&'));
+        return x ? a + 'data-hn-src=' + q + u + q + ' data-hn-service="' + x.id + '"' : m;
+      });
+    });
+  }
+  if (S.length) {
+    var ds = IP ? Object.getOwnPropertyDescriptor(IP, 'src') : null;
+    if (ds && ds.set && ds.configurable) {
+      Object.defineProperty(IP, 'src', { configurable: true, enumerable: ds.enumerable, get: ds.get, set: function (v) {
+        var x = bloque(v);
+        if (x) { deplacer(this, v, x); } else { ds.set.call(this, v); }
+      } });
+    }
+    EP.setAttribute = function (n, v) {
+      if (this.tagName === 'IFRAME' && String(n).toLowerCase() === 'src') {
+        var x = bloque(v);
+        if (x) { deplacer(this, v, x); return; }
+      }
+      return sa.apply(this, arguments);
+    };
+    ['appendChild', 'insertBefore', 'replaceChild'].forEach(function (k) {
+      var o = NP[k];
+      if (o) { NP[k] = function (n) { neutreNoeud(n); return o.apply(this, arguments); }; }
+    });
+    ['append', 'prepend', 'before', 'after', 'replaceWith', 'replaceChildren', 'insertAdjacentElement'].forEach(function (k) {
+      var o = EP[k];
+      if (o) { EP[k] = function () { for (var i = 0; i < arguments.length; i++) { neutreNoeud(arguments[i]); } return o.apply(this, arguments); }; }
+    });
+    ['innerHTML', 'outerHTML'].forEach(function (k) {
+      var o = Object.getOwnPropertyDescriptor(EP, k);
+      if (o && o.set && o.configurable) {
+        Object.defineProperty(EP, k, { configurable: true, enumerable: o.enumerable, get: o.get, set: function (v) { o.set.call(this, html(v)); } });
+      }
+    });
+    var iah = EP.insertAdjacentHTML;
+    if (iah) { EP.insertAdjacentHTML = function (p, s) { return iah.call(this, p, html(s)); }; }
+  }
+
   function encart(f, x) {
     var g = f.previousElementSibling;
     if (g && g.className === 'hn-ck-gate') { return; }
@@ -635,9 +703,7 @@ iframe[data-hn-src]{display:none!important}
     if (src) {
       x = service(src);
       if (x && !permis(x)) {
-        f.setAttribute('data-hn-src', src);
-        f.setAttribute('data-hn-service', x.id);
-        f.removeAttribute('src');
+        deplacer(f, src, x);
       } else {
         return;
       }
@@ -662,9 +728,9 @@ iframe[data-hn-src]{display:none!important}
       var f = fs[i], ch = f.getAttribute('data-hn-charge');
       if (ch && C.s[ch] && L[C.s[ch].c] !== true) {
         // Accord retiré : on décharge le contenu.
-        f.setAttribute('data-hn-src', f.getAttribute('src') || '');
-        f.removeAttribute('src');
-        f.removeAttribute('data-hn-charge');
+        sa.call(f, 'data-hn-src', ga.call(f, 'src') || '');
+        ra.call(f, 'src');
+        ra.call(f, 'data-hn-charge');
       }
       traiter(f, true);
     }
@@ -868,7 +934,7 @@ function hn_ck_banniere(): void {
 <style id="hn-cookie-banner-css">
   .cc-nb-main-container {
     background:#FFFFFF !important; border:none !important; border-radius:20px !important;
-    box-shadow:0 10px 40px rgba(0,0,0,.15) !important; font-family:<?php echo esc_html($police); ?> !important;
+    box-shadow:0 10px 40px rgba(0,0,0,.15) !important; font-family:<?php echo $police; // phpcs:ignore WordPress.Security.EscapeOutput -- lettres, chiffres, espaces, virgules, guillemets et tirets seulement (hn_ck_nettoyer) ?> !important;
   }
   .cc-nb-title { color:#131313 !important; font-weight:600 !important; }
   .cc-nb-text, .cc-nb-text-purposes, .cc-nb-text-purposes-item { color:#646464 !important; }
@@ -885,7 +951,7 @@ function hn_ck_banniere(): void {
   }
   .cc-nb-reject:hover, .cc-nb-changep:hover { background:#F1F1F9 !important; }
   #termsfeed-com---preferences-center, .cc-pc-container {
-    font-family:<?php echo esc_html($police); ?> !important; border-radius:20px !important;
+    font-family:<?php echo $police; // phpcs:ignore WordPress.Security.EscapeOutput -- lettres, chiffres, espaces, virgules, guillemets et tirets seulement (hn_ck_nettoyer) ?> !important; border-radius:20px !important;
   }
   .cc-pc-head-title-headline { color:#131313 !important; }
   .cc-cp-foot-save {
@@ -938,7 +1004,7 @@ function hn_ck_shortcode_gerer($atts): string {
 function hn_ck_lignes_cookies(): array {
     $site   = (string) wp_parse_url(home_url(), PHP_URL_HOST);
     $lignes = [
-        ['cookie_consent_user_accepted, cookie_consent_level, cookie_consent_user_consent_token', $site . ' (bannière TermsFeed)', 'Mémoriser votre choix en matière de cookies', '62 jours', 'Strictement nécessaire'],
+        ['cookie_consent_user_accepted, cookie_consent_level, cookie_consent_user_consent_token', $site . ' (bannière TermsFeed)', 'Mémoriser votre choix en matière de cookies', '1 an', 'Strictement nécessaire'],
     ];
     foreach (preg_split('/\r\n|\r|\n/', (string) hn_ck_reglages()['politique_cookies']) as $l) {
         $cols = array_map('trim', explode('|', $l));
@@ -987,7 +1053,7 @@ function hn_ck_shortcode_politique(): string {
 </tbody>
 </table>
 <h2>3. Votre consentement</h2>
-<p>Lors de votre première visite, une bannière vous permet d’accepter tous les cookies, de les refuser ou de choisir catégorie par catégorie. Votre choix est conservé 62 jours, puis la question vous est posée à nouveau. Vous pouvez le modifier ou retirer votre accord à tout moment : <?php echo $gerer; // phpcs:ignore WordPress.Security.EscapeOutput -- HTML fixe ?>.</p>
+<p>Lors de votre première visite, une bannière vous permet d’accepter tous les cookies, de les refuser ou de choisir catégorie par catégorie. Votre choix est conservé un an, puis la question vous est posée à nouveau. Vous pouvez le modifier ou retirer votre accord à tout moment : <?php echo $gerer; // phpcs:ignore WordPress.Security.EscapeOutput -- HTML fixe ?>.</p>
 <h2>4. Paramétrer votre navigateur</h2>
 <p>Vous pouvez aussi supprimer les cookies déjà déposés ou les bloquer depuis les réglages de votre navigateur. Certaines parties du site risquent alors de ne plus fonctionner correctement.</p>
 <h2>5. Vos données personnelles</h2>
@@ -1006,9 +1072,9 @@ if (defined('WP_CLI') && WP_CLI) {
         foreach (['defaut' => 'Consent Mode par défaut', 'banniere' => 'Bannière', 'iframes' => 'Contenus tiers bloqués'] as $partie => $libelle) {
             $etat = hn_ck_actif($partie) ? 'actif' : (empty($r[$partie]) ? 'décoché' : 'en pause');
             $src  = array_merge($d['extensions'], $d[$partie]);
-            WP_CLI::log(sprintf('%-26s %-9s %s', $libelle, $etat, $src ? 'déjà fait par : ' . implode(', ', $src) : ''));
+            WP_CLI::log(sprintf('%s : %s%s', $libelle, $etat, $src ? ', déjà fait par ' . implode(', ', $src) : ''));
         }
-        WP_CLI::log(sprintf('%-26s %s', 'Politique cookies', hn_ck_politique_doublon() ? 'en pause, shortcode déjà fourni par un ancien code' : (empty($r['politique']) ? 'décoché' : 'actif')));
+        WP_CLI::log(sprintf('%s : %s', 'Politique cookies', hn_ck_politique_doublon() ? 'en pause, [hn_cookie_policy] déjà fourni par un ancien code' : (empty($r['politique']) ? 'décoché' : 'actif')));
     });
 }
 
@@ -1143,9 +1209,9 @@ function hn_ck_render_settings(): void {
                         <tr>
                             <th scope="row">Couleurs</th>
                             <td>
-                                <label>Bouton principal <input type="text" class="small-text" style="width:7em" name="<?php echo esc_attr($nom); ?>[couleur]" value="<?php echo esc_attr($r['couleur']); ?>" placeholder="#131313"></label>
-                                <label style="margin-left:12px">Fin du dégradé <input type="text" class="small-text" style="width:7em" name="<?php echo esc_attr($nom); ?>[couleur2]" value="<?php echo esc_attr($r['couleur2']); ?>" placeholder="facultatif"></label>
-                                <label style="margin-left:12px">Texte du bouton <input type="text" class="small-text" style="width:7em" name="<?php echo esc_attr($nom); ?>[couleur_texte]" value="<?php echo esc_attr($r['couleur_texte']); ?>" placeholder="#ffffff"></label>
+                                <label style="display:inline-block;margin:0 12px 6px 0">Bouton principal <input type="text" class="small-text" style="width:7em" name="<?php echo esc_attr($nom); ?>[couleur]" value="<?php echo esc_attr($r['couleur']); ?>" placeholder="#131313"></label>
+                                <label style="display:inline-block;margin:0 12px 6px 0">Fin du dégradé <input type="text" class="small-text" style="width:7em" name="<?php echo esc_attr($nom); ?>[couleur2]" value="<?php echo esc_attr($r['couleur2']); ?>" placeholder="facultatif"></label>
+                                <label style="display:inline-block;margin:0 12px 6px 0">Texte du bouton <input type="text" class="small-text" style="width:7em" name="<?php echo esc_attr($nom); ?>[couleur_texte]" value="<?php echo esc_attr($r['couleur_texte']); ?>" placeholder="#ffffff"></label>
                                 <p class="description">Codes hexadécimaux. Reprendre les boutons d'appel à l'action du site. Avec une fin de dégradé, le bouton principal passe en dégradé et les autres boutons prennent cette seconde couleur pour leur contour.</p>
                             </td>
                         </tr>

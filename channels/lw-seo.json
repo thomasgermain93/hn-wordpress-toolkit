@@ -1,0 +1,10 @@
+{
+    "version": "1.9.9",
+    "package": "https://github.com/lwplugins/lw-seo/releases/download/v1.9.9/lw-seo-1.9.9.zip",
+    "sha256": "93b25028026cf1646f0533796c6a03657ac2601b597adc16f0b7ca493d446020",
+    "requires": "6.6",
+    "requires_php": "8.0",
+    "tested": "7.2",
+    "published": "2026-12-09T11:45:11Z",
+    "changelog": "Changed: Tested up to WordPress 7.2. Development dependencies updated for open security advisories (build tooling only; the plugin code is unchanged)."
+}

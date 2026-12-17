@@ -24,6 +24,7 @@ jobs:
             --exclude='.git' \
             --exclude='.github' \
             --exclude='dist' \
+            --exclude='channels' \
             --exclude='*.zip' \
             . dist/hn-wordpress-toolkit/
           cd dist

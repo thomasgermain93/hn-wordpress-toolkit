@@ -91,6 +91,15 @@ function hn_toolkit_modules(): array {
             'file'        => 'schema-local.php',
             'settings'    => hn_toolkit_page_url('schema'),
         ],
+        'lw_seo_updater' => [
+            'name'        => 'Mises à jour LW SEO',
+            'description' => 'Propose les mises à jour de LW SEO (hors wordpress.org) depuis ses releases GitHub. Les mises à jour automatiques restent réglées par WordPress.',
+            'icon'        => 'dashicons-update',
+            'option'      => 'hn_module_lw_seo_updater',
+            'default'     => true,
+            'file'        => 'lw-seo-updater.php',
+            'settings'    => '',
+        ],
         'config' => [
             'name'        => 'Import / export de la configuration',
             'description' => 'Exporte les réglages du Toolkit dans un fichier JSON et les importe sur un autre site.',

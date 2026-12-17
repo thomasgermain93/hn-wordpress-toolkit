@@ -118,6 +118,15 @@ function hn_toolkit_modules(): array {
             'file'        => 'admin-marque-blanche.php',
             'settings'    => hn_toolkit_page_url('admin'),
         ],
+        'polices_gsap' => [
+            'name'        => 'Polices locales et GSAP',
+            'description' => 'Polices Google et GSAP de Breakdance servis depuis le site : plus aucune requête vers Google Fonts ni unpkg (RGPD, rendu plus rapide). Préchargement des polices et préconnexion des autres tiers en option.',
+            'icon'        => 'dashicons-editor-textcolor',
+            'option'      => 'hn_module_polices_gsap',
+            'default'     => false,
+            'file'        => 'polices-gsap.php',
+            'settings'    => hn_toolkit_page_url('polices_gsap'),
+        ],
         'lw_seo_updater' => [
             'name'        => 'Mises à jour LW SEO',
             'description' => 'Propose les mises à jour de LW SEO (hors wordpress.org) depuis ses releases GitHub. Les mises à jour automatiques restent réglées par WordPress.',

@@ -35,7 +35,8 @@
  *  - lw_seo_updater   hn_module_lw_seo_updater   default true
  *
  * lw_seo_updater is also switched off by the constant
- * HN_TOOLKIT_DISABLE_LW_SEO_UPDATER (wp-config.php).
+ * HN_TOOLKIT_DISABLE_LW_SEO_UPDATER (wp-config.php); its source is set by
+ * HN_TOOLKIT_LW_SEO_UPDATE_MODE ('channel' = channels/lw-seo.json, or 'latest').
  *
  * Other options: hn_img_format, hn_img_quality, hn_img_maxsize (image
  * optimizer), hn_ordre_manuel (ordre manuel). hn_schema_local (schéma

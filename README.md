@@ -59,14 +59,23 @@ After saving, the plugin runs `clean_post_cache()` on each post and `do_action('
 
 ### Mises à jour LW SEO
 
-[LW SEO](https://github.com/lwplugins/lw-seo) is not on wordpress.org and ships no updater. When `lw-seo/lw-seo.php` is installed, this module reads the latest GitHub release of `lwplugins/lw-seo` and adds it to the `update_plugins` transient, so the update shows in *Extensions*, in « Voir les détails » (changelog = release notes) and in `wp plugin update lw-seo`.
+[LW SEO](https://github.com/lwplugins/lw-seo) is not on wordpress.org and ships no updater. When `lw-seo/lw-seo.php` is installed, this module adds LW SEO to the `update_plugins` transient, so the update shows in *Extensions*, in « Voir les détails » and in `wp plugin update lw-seo`.
 
-- Only the official asset `lw-seo-<version>.zip` from `github.com/lwplugins/lw-seo/releases/download/` is used; drafts and pre-releases are ignored.
-- `tested`, `requires` and `requires_php` come from the tagged `readme.txt` (raw.githubusercontent.com).
-- One GitHub API call per site every 12 h at most (cached in the site transient `hn_toolkit_lw_seo_release`, 1 h after a failure), 5 s timeout, no token, silent on failure.
+Two sources, chosen by `define('HN_TOOLKIT_LW_SEO_UPDATE_MODE', 'channel'|'latest');` in `wp-config.php` (default: `HN_Toolkit_LW_SEO_Updater::DEFAULT_MODE`, currently `channel`):
+
+- **channel** — the manifest [`channels/lw-seo.json`](channels/lw-seo.json) of this repo (`version`, `package`, `sha256`, `requires`, `requires_php`, `tested`, `published`, `changelog`), read from raw.githubusercontent.com (no API quota). A new LW SEO version reaches the fleet only once this file is committed on `main`, after testing on the canary sites. The sha256 of the downloaded asset is checked (`upgrader_pre_download`); a mismatch or a missing hash cancels the update. Filter `hn_toolkit_lw_seo_channel_url` to read another manifest (tests, canaries).
+- **latest** — upstream `releases/latest` (GitHub API, no token). The sha256 is checked when GitHub provides the asset `digest`. `tested`/`requires`/`requires_php` come from the tagged `readme.txt`.
+
+Common rules:
+
+- Only the release asset `https://github.com/lwplugins/lw-seo/releases/download/v<version>/lw-seo-<version>.zip` is accepted, never the zipball; drafts and pre-releases are ignored.
+- Cached 12 h in the site transient `hn_toolkit_lw_seo_release` (1 h after a failure), 5 s timeout, silent on failure.
 - The extracted folder is always renamed to `lw-seo/` (`upgrader_source_selection`), so the active install is replaced in place.
-- Nothing is forced: automatic updates follow the WordPress / WP Toolkit switch of the plugin. The module only lists LW SEO in `no_update` when it is up to date, which makes that switch available.
+- `lw-seo` is removed from the list sent to `api.wordpress.org/plugins/update-check/`, so a plugin with the same slug published there could never be offered over it.
+- Nothing is forced: automatic updates follow the WordPress / WP Toolkit switch of the plugin. The module only lists LW SEO in `no_update` when it is up to date, which should make that switch available.
 - Off switch: the dashboard card, or `define('HN_TOOLKIT_DISABLE_LW_SEO_UPDATER', true);` in `wp-config.php`.
+
+To publish a new LW SEO version on the channel: `sha256sum lw-seo-<version>.zip`, update `channels/lw-seo.json`, commit on `main`. No Toolkit release is needed.
 
 ### Schéma entreprise locale
 

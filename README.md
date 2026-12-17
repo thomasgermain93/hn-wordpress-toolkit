@@ -19,6 +19,7 @@ The **Settings > HN Toolkit** page opens on a dashboard: one card per module (ic
 | Désactiver les pages de médias | `hn_disable_media_pages` | off | — |
 | Ordre manuel | `hn_module_ordre_manuel` | off | HN Toolkit > Ordre manuel |
 | Schéma entreprise locale | `hn_module_schema_local` | off | HN Toolkit > Schéma entreprise locale |
+| Mises à jour LW SEO | `hn_module_lw_seo_updater` | on | — |
 | Import / export de la configuration | `hn_module_config` | on | HN Toolkit > Import / export |
 
 Modules that existed before 1.4.0 keep their original option and default, so updating from 1.3.x changes nothing on a site.
@@ -55,6 +56,17 @@ add_filter('hn_toolkit_ordre_tri', function (array $orderby, string $post_type) 
 ```
 
 After saving, the plugin runs `clean_post_cache()` on each post and `do_action('litespeed_purge_all')`.
+
+### Mises à jour LW SEO
+
+[LW SEO](https://github.com/lwplugins/lw-seo) is not on wordpress.org and ships no updater. When `lw-seo/lw-seo.php` is installed, this module reads the latest GitHub release of `lwplugins/lw-seo` and adds it to the `update_plugins` transient, so the update shows in *Extensions*, in « Voir les détails » (changelog = release notes) and in `wp plugin update lw-seo`.
+
+- Only the official asset `lw-seo-<version>.zip` from `github.com/lwplugins/lw-seo/releases/download/` is used; drafts and pre-releases are ignored.
+- `tested`, `requires` and `requires_php` come from the tagged `readme.txt` (raw.githubusercontent.com).
+- One GitHub API call per site every 12 h at most (cached in the site transient `hn_toolkit_lw_seo_release`, 1 h after a failure), 5 s timeout, no token, silent on failure.
+- The extracted folder is always renamed to `lw-seo/` (`upgrader_source_selection`), so the active install is replaced in place.
+- Nothing is forced: automatic updates follow the WordPress / WP Toolkit switch of the plugin. The module only lists LW SEO in `no_update` when it is up to date, which makes that switch available.
+- Off switch: the dashboard card, or `define('HN_TOOLKIT_DISABLE_LW_SEO_UPDATER', true);` in `wp-config.php`.
 
 ### Schéma entreprise locale
 

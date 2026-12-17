@@ -22,6 +22,7 @@ The **Settings > HN Toolkit** page opens on a dashboard: one card per module (ic
 | Sécurité | `hn_module_securite` | off | HN Toolkit > Sécurité |
 | Garde-fous SEO Breakdance | `hn_module_seo_breakdance` | off | HN Toolkit > SEO Breakdance |
 | Admin et marque blanche | `hn_module_admin` | off | HN Toolkit > Admin |
+| Polices locales et GSAP | `hn_module_polices_gsap` | off | HN Toolkit > Polices et GSAP |
 | Mises à jour LW SEO | `hn_module_lw_seo_updater` | on | — |
 | Import / export de la configuration | `hn_module_config` | on | HN Toolkit > Import / export |
 
@@ -131,6 +132,31 @@ Brings into the Toolkit the admin tweaks done by hand (mu-plugins, FluentSnippet
 - **Not covered** (still White Label only): dashboard widgets removal, hidden plugins in the plugin list, admin colour schemes, « Howdy » text, login background image and layout, hidden submenus, WordPress version removal on the front end.
 
 **Duplicates**: same rule as *Sécurité*. A part stays inactive and the tab says so when: `ordre`, `archipel-admin-menu-order.php` or `jmd-admin-menu.php` (with `menu_order`) in mu-plugins; `actualites`, `rename-posts-to-actualites.php` (with `post_type_labels_post`) or `jmd-admin-menu.php`; `connexion`, `pied`, `masquer`, White Label active with *enable white label* on and the matching setting filled; `masquer`, a published FluentSnippets file `*masquer-les-menus*`; `classique`, Classic Editor active. Plugin state is read from `active_plugins`, so the check works on `wp-login.php`.
+
+### Polices locales et GSAP
+
+Serves from the site the files Breakdance fetches from third parties, so a page makes **no request to Google Fonts or unpkg** (GDPR: the visitor's IP is no longer sent to a third party before consent; performance: one origin less on the rendering path). Off by default. Each part is a separate checkbox in *HN Toolkit > Polices et GSAP* (option `hn_polices_gsap`, not in the config export: preloaded files depend on each site's fonts).
+
+| Sub-option | Key | Default once the module is on | Replaces |
+|---|---|---|---|
+| Breakdance Google Fonts served locally | `polices` | on | Inter part of `nook-selfhost.php` (getnook.eu), Geist part of `e4b-site.php` (e4b.team) |
+| Keep only the `latin` and `latin-ext` subsets | `latin` | on | |
+| GSAP + ScrollTrigger served locally | `gsap` | on | `hn-gsap-local.php` (gdhome-solutions.be), GSAP part of `hn-perf-hints.php` (hungrynuggets.com), of `nook-selfhost.php` and of `e4b-site.php` |
+| Preloaded font files (max 6) | `precharger` | none | `wp_head` preload of `nook-selfhost.php` and `e4b-site.php` |
+| Preconnect origins (max 10) | `origines` | none | TermsFeed preconnect of `hn-perf-hints.php` |
+
+- **Storage**: `wp-content/uploads/hn-toolkit/polices/` (per-family fragments in `familles/`, woff2 in `fichiers/<family>/`, one `site-<hash>.css` per family combination) and `wp-content/uploads/hn-toolkit/gsap/<version>/`. Files are **never deleted** when the module or a part is switched off, nor when the plugin is removed: a cached page that still points to them keeps working. *Supprimer les copies des polices* (tab) removes the font copies only.
+- **Never during a visitor's request**: the filters only check `is_file()`. A font or GSAP file that is not copied yet keeps its original URL (rendering unchanged, but the third-party request is still made), is queued in `hn_polices_gsap_attente` and a single cron event `hn_polices_gsap_preparer` is scheduled. After a failed copy, rescheduling waits 15 minutes (transient `hn_pg_pause`). *Préparer maintenant* (tab) and `wp hn-toolkit polices preparer` copy immediately every family found in Breakdance's global and per-post dependency caches and the GSAP version Breakdance uses.
+- **Fonts**: filter `breakdance_google_fonts_url` priority 20. The URL is split into its `family=` parameters (kept raw: `parse_str` would keep one family and alter `+`). Each family is fetched alone from `fonts.googleapis.com` with a recent Chrome user agent (woff2, one `@font-face` per subset) and the stylesheet is kept as is (weights, variable axes such as `opsz`/`wdth`, `font-display`, `unicode-range`); only the `url()` are rewritten to the local woff2. Only `fonts.googleapis.com` and `fonts.gstatic.com` are fetched (`wp_safe_remote_get`), each file must start with the `wOF2` signature. The combined stylesheet is built from the local fragments (no network) and served with `?ver=<mtime>`. Google Fonts are under free licences (OFL, Apache, UFL): self-hosting is allowed. Breakdance custom fonts (uploaded in Breakdance) are already local and untouched. A single-weight family (display fonts) is flagged in the tab: above that weight the browser fakes bold, exactly as with Google.
+- **GSAP**: filter `breakdance_reusable_dependencies_urls` priority 20. Any `https://unpkg.com/gsap@X.Y.Z/dist/<file>.min.js` is swapped for the local copy of the **same version**, all or nothing (never a local GSAP with a remote ScrollTrigger). A version is copied only if unpkg and jsDelivr return byte-identical files (sha256). Breakdance freezes script URLs in its CSS cache (post meta `_breakdance_dependency_cache`, global option `dependency_cache`): the module clears it (`Breakdance\Render\clearAllCssCachesAndDeleteCachedFiles()`) when the GSAP part changes state (option `hn_polices_gsap_bd`), when the module is switched off, and after a new version is copied. Breakdance rebuilds it page by page on the next visit.
+- **Preload**: `<link rel="preload" as="font" type="font/woff2" crossorigin>` at `wp_head` priority 1, with exactly the URL the local stylesheet resolves to (otherwise the font is downloaded twice). Only latin files are offered. Skipped while another font filter (old code) is hooked.
+- **Preconnect**: `wp_resource_hints` priority 20 adds the listed origins (`scheme://host[:port]` only) and removes hints to `fonts.googleapis.com` / `fonts.gstatic.com` (fonts part on) and `unpkg.com` (GSAP part on).
+- **Caches**: after a copy, `do_action('litespeed_purge_all')`, `hn_cache_demander_purge()` when the nginx flag mu-plugin is present, then `do_action('hn_toolkit_polices_gsap_copies')`.
+- **Not covered**: Google Fonts enqueued outside Breakdance (`wp_enqueue_style`, e.g. `inkori-pistes.php`), GSAP loaded by site code from another CDN (e.g. cdnjs 3.12.5 in `inkori-motion.php`), Elementor fonts (Elementor has its own local fonts setting), the Breakdance builder's own interface font (admin only).
+
+**Duplicates**: the module only touches URLs that still point to `fonts.googleapis.com` or `unpkg.com`, after the mu-plugins (priority 20). An old mu-plugin that already does the job keeps it, without conflict. The tab lists it (known files above, checked for the matching code, plus any other function hooked on the same filter, located by reflection) so it can be removed; then click *Préparer maintenant*.
+
+Tested on the template (Breakdance 3.0.3, Bricolage Grotesque + Geist Mono variable fonts, temporary page with entrance animations): zero request to Google Fonts or unpkg in a headless Chrome network log on 3 pages × 2 widths, local CSS without `gstatic`, woff2 served as `font/woff2`, GSAP 3.12.2 sha256 identical to unpkg, animated elements visible, screenshots before/after identical to the pixel (ImageMagick `compare -metric AE` = 0), preloaded file fetched once without console warning.
 
 ### Mises à jour LW SEO
 

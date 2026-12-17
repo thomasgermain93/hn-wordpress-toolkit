@@ -2,7 +2,7 @@
 /**
  * Plugin Name:  Hungry Nuggets WordPress Toolkit
  * Plugin URI:   https://github.com/thomasgermain93/hn-wordpress-toolkit
- * Description:  Boîte à outils WordPress de Hungry Nuggets, en modules activables depuis Réglages > HN Toolkit : conversion WebP/AVIF, désactivation des commentaires / articles / pages d'auteurs / pages de médias, ordre manuel par glisser-déposer, schéma entreprise locale (JSON-LD LocalBusiness), mises à jour de LW SEO depuis GitHub, import/export de la configuration. Mise à jour automatique via GitHub.
+ * Description:  Boîte à outils WordPress de Hungry Nuggets, en modules activables depuis Réglages > HN Toolkit : conversion WebP/AVIF, désactivation des commentaires / articles / pages d'auteurs / pages de médias, ordre manuel par glisser-déposer, schéma entreprise locale (JSON-LD LocalBusiness), sécurité (énumération des comptes, mot de passe oublié, verrou des plugins, code de connexion, alerte admin), mises à jour de LW SEO depuis GitHub, import/export de la configuration. Mise à jour automatique via GitHub.
  * Version:      1.5.0
  * Requires PHP: 7.3
  * Author:       Hungry Nuggets
@@ -33,6 +33,7 @@
  *  - config           hn_module_config           default true
  *  - schema_local     hn_module_schema_local     default false
  *  - lw_seo_updater   hn_module_lw_seo_updater   default true
+ *  - securite         hn_module_securite         default false
  *
  * lw_seo_updater is also switched off by the constant
  * HN_TOOLKIT_DISABLE_LW_SEO_UPDATER (wp-config.php); its source is set by
@@ -42,7 +43,9 @@
  * optimizer), hn_ordre_manuel (ordre manuel). hn_schema_local (schéma
  * entreprise locale, propre à chaque site donc hors export de configuration, functions in includes/schema-local.php, WP-CLI
  * `wp hn-toolkit schema` in includes/cli-schema.php). All of them except hn_schema_local are
- * included in the config export.
+ * included in the config export. hn_securite (module Sécurité: sub-options,
+ * agency whitelist, alert address) is also left out of the export: the
+ * whitelist must not travel from site to site unnoticed.
  * -----------------------------------------------------------------------------
  */
 

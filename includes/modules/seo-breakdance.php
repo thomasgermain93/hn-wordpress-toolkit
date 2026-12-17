@@ -280,6 +280,8 @@ add_action('template_redirect', function () {
         $wp_query->set_404();
         status_header(404);
         nocache_headers();
+        // Sinon redirect_canonical (priorité 10) retire /page/N/ d'une 404 et redirige en 301.
+        remove_action('template_redirect', 'redirect_canonical');
         return; // Le gabarit 404 du site (Breakdance ou thème) prend le relais.
     }
 

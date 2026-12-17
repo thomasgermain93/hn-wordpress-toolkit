@@ -127,6 +127,15 @@ function hn_toolkit_modules(): array {
             'file'        => 'polices-gsap.php',
             'settings'    => hn_toolkit_page_url('polices_gsap'),
         ],
+        'cookies' => [
+            'name'        => 'Cookies et Consent Mode v2',
+            'description' => 'Bannière cookies HN (TermsFeed) et Google Consent Mode v2 refusé par défaut avant tout tag, accord et refus transmis à Google, lien « Gérer les cookies », cartes, vidéos et formulaires de tiers bloqués avant accord, shortcode de politique cookies. Une partie déjà faite par un ancien code reste en pause.',
+            'icon'        => 'dashicons-privacy',
+            'option'      => 'hn_module_cookies',
+            'default'     => false,
+            'file'        => 'cookies.php',
+            'settings'    => hn_toolkit_page_url('cookies'),
+        ],
         'lw_seo_updater' => [
             'name'        => 'Mises à jour LW SEO',
             'description' => 'Propose les mises à jour de LW SEO (hors wordpress.org) depuis ses releases GitHub. Les mises à jour automatiques restent réglées par WordPress.',

@@ -408,6 +408,12 @@ add_filter('pre_update_option_hn_module_securite', 'hn_securite_garde_modificati
 const HN_SECURITE_2FA_DUREE = 600;
 /** Essais par code avant de devoir se reconnecter. */
 const HN_SECURITE_2FA_ESSAIS = 5;
+/**
+ * Codes envoyés par compte et par heure. Sans ce plafond, quelqu'un qui connaît
+ * le mot de passe redemanderait un code à volonté (5 essais chacun) et
+ * inonderait la boîte du compte.
+ */
+const HN_SECURITE_2FA_CODES_HEURE = 5;
 
 /**
  * Le code est-il demandé à ce compte ? Un compte sans e-mail valide en est
@@ -450,6 +456,14 @@ add_action('wp_login', function ($login, $user) {
     }
     wp_clear_auth_cookie();
     wp_set_current_user(0);
+
+    $compteur = 'hn_2fa_n_' . $user->ID;
+    $envoyes  = (int) get_transient($compteur);
+    if ($envoyes >= HN_SECURITE_2FA_CODES_HEURE) {
+        wp_safe_redirect(add_query_arg('hn_code', 'limite', wp_login_url()));
+        exit;
+    }
+    set_transient($compteur, $envoyes + 1, HOUR_IN_SECONDS);
 
     $jeton = wp_generate_password(32, false, false);
     $code  = (string) random_int(100000, 999999);
@@ -560,6 +574,8 @@ add_filter('wp_login_errors', function ($errors) {
         $errors->add('hn_code', 'Le code de connexion a expiré ou n\'est plus valable. Reconnectez-vous pour en recevoir un nouveau.', 'message');
     } elseif ($etat === 'essais') {
         $errors->add('hn_code', '<strong>Erreur :</strong> trop de codes incorrects. Reconnectez-vous pour en recevoir un nouveau.');
+    } elseif ($etat === 'limite') {
+        $errors->add('hn_code', '<strong>Erreur :</strong> trop de codes de connexion demandés pour ce compte. Réessayez dans une heure.');
     }
     return $errors;
 });
@@ -757,7 +773,7 @@ function hn_securite_render_settings(): void {
                 <th scope="row">Code de connexion</th>
                 <td>
                     <label><input type="checkbox" name="<?php echo esc_attr($nom); ?>[deuxfa]" value="1" <?php checked($r['deuxfa']); ?>> Demander aux administrateurs un code envoyé par e-mail après le mot de passe</label>
-                    <p class="description">Code à 6 chiffres, valable 10 minutes, <?php echo (int) HN_SECURITE_2FA_ESSAIS; ?> essais. Les comptes sans e-mail valide en sont dispensés. Vérifiez que le site envoie bien ses mails avant d'activer. En cas de blocage : <code>wp option patch update hn_securite deuxfa 0</code>.</p>
+                    <p class="description">Code à 6 chiffres, valable 10 minutes, <?php echo (int) HN_SECURITE_2FA_ESSAIS; ?> essais, <?php echo (int) HN_SECURITE_2FA_CODES_HEURE; ?> codes par heure au plus. Les comptes sans e-mail valide en sont dispensés. Vérifiez que le site envoie bien ses mails avant d'activer. En cas de blocage : <code>wp option patch update hn_securite deuxfa 0</code>.</p>
                     <?php hn_securite_render_doublon('deuxfa'); ?>
                 </td>
             </tr>

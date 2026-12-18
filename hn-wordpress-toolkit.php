@@ -3,7 +3,7 @@
  * Plugin Name:  Hungry Nuggets WordPress Toolkit
  * Plugin URI:   https://github.com/thomasgermain93/hn-wordpress-toolkit
  * Description:  Boîte à outils WordPress de Hungry Nuggets, en modules activables depuis Réglages > HN Toolkit : conversion WebP/AVIF, désactivation des commentaires / articles / pages d'auteurs / pages de médias, ordre manuel par glisser-déposer, schéma entreprise locale (JSON-LD LocalBusiness), sécurité (énumération des comptes, mot de passe oublié, verrou des plugins, code de connexion, alerte admin), garde-fous SEO Breakdance (pagination en double, contenu rendu pour Rank Math, robots des termes, SearchAction), admin et marque blanche (ordre du menu, menus masqués aux clients, Actualités, colonnes, logo et crédit HN, éditeur classique), polices Google et GSAP servis depuis le site (Breakdance), cookies et Consent Mode v2 (bannière TermsFeed, contenus tiers bloqués avant accord, politique cookies), mises à jour de LW SEO depuis GitHub, import/export de la configuration. Mise à jour automatique via GitHub.
- * Version:      1.5.0
+ * Version:      1.6.0
  * Requires PHP: 7.3
  * Author:       Hungry Nuggets
  * Author URI:   https://hungrynuggets.com
@@ -70,7 +70,7 @@
 
 defined('ABSPATH') || exit;
 
-define('HN_TOOLKIT_VERSION', '1.5.0');
+define('HN_TOOLKIT_VERSION', '1.6.0');
 define('HN_TOOLKIT_FILE',    __FILE__);
 
 require_once __DIR__ . '/includes/class-updater.php';
